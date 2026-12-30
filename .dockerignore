@@ -1,0 +1,9 @@
+.git
+.github
+.idea
+.env
+*.db
+*.db-*
+bin
+backups
+*.md

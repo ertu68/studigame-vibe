@@ -1,6 +1,6 @@
 # Entwicklungsplan: Studigame
 
-*Stand: 30.08.2026 – lebendes Dokument, wird während der Entwicklung laufend angepasst.*
+*Stand: 30.12.2026 – lebendes Dokument, wird während der Entwicklung laufend angepasst.*
 
 Browser-Game im Geist von Pennergame (2007), aber eigenständig: **Studentenleben
 statt Obdachlosigkeit.** Go, server-rendered, SQLite, kein JS-Build. Spielwelt
@@ -332,65 +332,67 @@ infrastrukturfrei.
 
 ---
 
+## 3c. v1 Beta: Ziel, Balancing, andere Leute
+
+Review-Befund vor diesem Schritt: ECTS bewirkten nichts, das Spiel hatte kein
+Ende und keine anderen Menschen. Entscheidungen dazu:
+
+- **Ziel:** 180 ECTS, je 30 ein Semester. Die Abschlussarbeit kostet 250 € und setzt
+  Geld, Behälter, Einkäufe und ECTS zurück. Skills, WG und Spenden bleiben, dazu
+  10 % mehr Ertrag je Abschluss, höchstens fünfmal. Titel: Bachelor, Master, Dr., Prof. Dr.
+- **Dauer:** Ein pausenloser, sinnvoll spielender Mensch braucht 18 bis 22 Tage
+  (`TestPacing`). Echte Leute brauchen länger.
+- **Rollen der Schichten:** Leergut belohnt kurze Runden (125 % bei 15 Minuten, 80 % bei
+  8 Stunden) und schwankt mit dem Wochentag. Der Job zahlt jede Länge gleich, gut für
+  die Nacht. Der Nebenverdienst zahlt am meisten, fliegt in 30 % der Fälle auf.
+- **Fächer:** Informatik Lohn, BWL Behälter, Jura Notenkonkurrenz,
+  Geisteswissenschaften günstige Weiterbildung.
+- **WG:** Die Kasse hat keine Auszahlung, sonst wäre sie ein Weg, Geld zwischen
+  Konten zu schieben.
+- **Notenkonkurrenz:** Beide riskieren denselben Anteil. Das ist eine Wette, kein
+  Überfall. Bekannte Grenze: Wer ein zweites Konto führt, kann so höchstens 50 € am
+  Tag verschieben.
+- **Kein Admin-Bereich im Web:** Sperren und Meldungen laufen über die Kommandozeile.
+
+---
+
 ## 4. Tech-Stack (final)
 
 | Bereich | Wahl | Warum |
 | --- | --- | --- |
 | Backend | Go, `net/http` | passt zu einem textbasierten, formularbasierten Spiel |
 | Templating | `html/template` | typsicher, kompiliert, kein JS-Build nötig |
-| Interaktivität | htmx | Server-rendered Partial-Updates statt SPA-Overhead |
-| Styling | Tailwind (Standalone-CLI, kein Node-Build) | Farben als Tokens, siehe Abschnitt 5 |
+| Interaktivität | Formulare und Redirects, 30 Zeilen JavaScript für Countdowns | kein Framework nötig, läuft auch ohne JavaScript |
+| Styling | eine handgeschriebene CSS-Datei | Farben als Variablen, siehe Abschnitt 5 |
 | DB | SQLite (WAL-Modus) | 1 Datei, kein DB-Service; Migration auf Postgres nur falls wirklich nötig |
 | Auth | Sessions statt JWT | einfacher & sicherer für diese Architektur (Begründung unten) |
 | Game-Ticks | Listener in den Handlern statt Queue/Ticker | Aktionsergebnis wird beim Auflösen gewürfelt, kein Hintergrund-Ticker nötig |
 | Hosting | 1 VPS (z. B. Hetzner) + Caddy (Auto-HTTPS) | kein Kubernetes |
 | Payments | Stripe oder Paddle (Merchant of Record, übernimmt EU-USt.) | (erst Phase 6) |
 
-**Zur JWT-Frage, kurz:** Für eine klassische, server-gerenderte htmx-App ist
+**Zur JWT-Frage, kurz:** Für eine klassische, server-gerenderte App ist
 JWT die unnötig komplizierte Wahl. JWTs lohnen sich erst bei einer zustandslosen
 API für mehrere Clients (z. B. einer späteren nativen Mobile-App). Für "eine
 Web-App, ein Server" ist eine simple Server-Session (bcrypt-Hash +
 httpOnly-Secure-Cookie + Session-Tabelle) einfacher, sicherer und schneller
 gebaut. Braucht es später eine echte externe API, lässt sich JWT gezielt
-nachrüsten. Zwei Dinge dabei nicht vergessen: CSRF auf jedem htmx-POST, und
+nachrüsten. Zwei Dinge dabei nicht vergessen: CSRF auf jedem POST, und
 Rate-Limiting auf Login/Registrierung.
 
 ---
 
 ## 5. Corporate Design – Tokens
 
-Ausgangspunkt: Straße, Improvisation, schwarzer Humor – kein generischer
-SaaS-Look.
+Ein Browsergame von 2007, betrieben von einem Prüfungsamt. Kein SaaS-Look: keine
+runden Karten, keine Verläufe, keine Schatten außer unter Knöpfen.
 
-**Farben**
-
-- Asphalt (dunkler Hintergrund): `#1C1B1A`
-- Pfandglas-Grün (Primär/Akzent): `#7A9B57`
-- Verkehrsorange (Sekundär/CTA): `#D9711F`
-- Münzgold (Währung, Premium, Erfolge): `#C9A24B`
-- Pappe/Papier (helle Flächen, Karten): `#E8E1D3`
-- Backstein-Rot (Warnung, Angriff): `#A83E32`
-- Textmarker-Gelb (Highlights/Badges/Benachrichtigungen): `#E8D630`
-
-**Typografie**
-
-- Display/Headlines: kräftige, leicht kondensierte Groteske (z. B. Archivo
-  Black oder Barlow Condensed Bold) – wirkt wie ein Pappschild, ohne kitschig
-  zu sein
-- Fließtext: gut lesbare humanistische Sans (z. B. Inter oder Source Sans)
-- Zahlen/Stats (Geld, ECTS): Monospace (z. B. JetBrains Mono) – gibt Werten
-  einen "Ticker"-Charakter, klar abgesetzt vom Fließtext
-
-**Layout**
-
-- Mobile-first, eine Spalte, Bottom-Nav (Übersicht/Aktionen/Bildung/Stadt/Bande)
-  statt Top-Nav – daumenfreundlich
-- Sticky Status-Leiste oben (Geld, Laune, laufende Cooldowns)
-
-**Signature-Element**
-Der Geld-Behälter (Portemonnaie → … → Bausparvertrag) als durchgehend sichtbarer
-Fortschritts-Indikator im Header, der sich sichtbar füllt und beim Upgrade die
-Form wechselt.
+- **Farben** (Variablen in `static/css/app.css`): Recyclingpapier `#d7dbd4`,
+  Flaschengrün `#24452f` für Titelbalken, Kuliblau `#173f9a` für Links,
+  Textmarker `#ffe95c` für das, was gerade zählt, Stempelrot `#a8231b` für Warnungen.
+- **Schrift:** Verdana mit System-Ersatz, keine geladenen Schriften.
+- **Layout:** feste Breite, Menü links; mobil Status oben und Leiste unten.
+- **Eigene Zeichen:** Pixel-Campus im Kopf, Pixel-Avatare (Hemdfarbe zeigt das
+  Fach), der Geld-Behälter, der sich füllt und je Stufe die Form wechselt.
 
 ---
 
@@ -401,16 +403,16 @@ Form wechselt.
 | 0 | Landingpage/Warteliste | **erledigt** |
 | 1 | Grundgerüst: Auth, DB, Deploy | **erledigt** |
 | 2 | Design-System | **erledigt** |
-| 3 | Kernschleife (Wirtschaft) | **läuft** (Sammeln + Behälter + Upgrade stehen, Balancing offen) |
-| 4 | Sozial & PvP | offen |
-| 5 | Mobile/PWA-Polish | offen |
+| 3 | Kernschleife (Wirtschaft) | **erledigt** (Balancing simuliert, Feinschliff in der Beta) |
+| 4 | Sozial & PvP | **erledigt** |
+| 5 | Mobile/PWA-Polish | **erledigt** (ohne Service Worker) |
 | 6 | Monetarisierung | offen |
 | 7 | Launch & Community | offen |
 
 ### Phase 0 – Landingpage/Warteliste (erledigt)
 
-- [x] 1-Seiter, E-Mail-Feld, htmx ohne Reload (`GET /`, `POST /waitlist`)
-- [x] Impressum + Datenschutzerklärung
+- [x] 1-Seiter mit Warteliste (Warteliste mit v1 Beta entfernt)
+- [x] Impressum + Datenschutzerklärung als Entwurf, Prüfung offen 🙋
 - [x] Web-Fonts selbst hosten statt CDN (kein Cookie-Banner nötig)
 - [x] Name entschieden (Studigame, Uni-Stadt Studistadt)
 - [ ] 🙋 Domain registrieren – erledigt der Entwickler später beim Deploy
@@ -439,7 +441,7 @@ lohnt ein einmaliger Check vor Go-Live.
 - [x] UX-Prinzip: "ein Tap = neue Aktion starten" – kein mehrstufiges Formular,
       damit ein Check-in zwischen zwei Vorlesungen in ~2 Minuten klappt
 
-### Phase 3 – Kernschleife (läuft)
+### Phase 3 – Kernschleife (erledigt)
 
 Der Umfang folgt §3b: zuerst der Geld-Sink, dann scharf spielen, dann Blöcke
 dazu. Die Reihenfolge unten ist verbindlich:
@@ -457,34 +459,31 @@ dazu. Die Reihenfolge unten ist verbindlich:
       überlineare Kostenkurve in `internal/game`, tabellengetestet
 - [x] **Werkstudenten-Job als zweite Aktion**: fester Stundenlohn (kein Glück),
       Auflösung per `kind`-Dispatch (`collect`/`job`) mit gemeinsamen Buchungspfad
-- [ ] **Balancing abnehmen:** Grundertrag 40 Flaschen/h, 25 ct je Flasche,
-      Laune-Kosten 5 Punkte/h; Behälter-/Upgrade-Kosten liegen in §3b fest und
-      werden beim ersten echten Spieldurchlauf nur noch getunt 🙋
-- [ ] **Hier anhalten und spielen.** Erst wenn der Kern sich langweilig anfühlt:
+- [x] **Balancing** simuliert (`TestPacing`, §3c), Abnahme durch Spielen in der Beta 🙋
 - [x] **Skillbaum** (reduzierte Variante der 9 Original-Skills): drei Skills
       (Lerneffizienz, Auftreten, Konzentration), ein Slot pro Charakter (bewusst
       statt zweien), Studienfach-Boni/Mali über Kosten und Dauer; Bonus wird
       beim Aktion-Start eingefroren
-- [ ] **Klausur als dritte zeitbasierte Aktion** (ECTS-Produktion) – sinnvoll
+- [x] **Klausur als dritte zeitbasierte Aktion** (ECTS-Produktion) – sinnvoll
       erst mit dem Skillsystem, daher bewusst später
 - [x] **BAföG** (passives Grundeinkommen, Muster wie "Instrumente") + Stipendium
       (seltener, besser, ab Bildungsstufe-Schwelle — Stipendium noch offen)
-- [ ] **Shop/Campus:** Grundausstattung, Wohnung, ggf. Haustier, Kaffee
+- [x] **Shop/Campus:** Grundausstattung, Wohnung, ggf. Haustier, Kaffee
       (temporärer Konzentrations-Boost, gleiche Mechanik wie Promille im Original)
-- [ ] **Verbrechen-Aktion** mit Risiko/Ertrag (Hausarbeit ghostwriten,
+- [x] **Verbrechen-Aktion** mit Risiko/Ertrag (Hausarbeit ghostwriten,
       Spickzettel verkaufen)
 
 ### Phase 4 – Sozial & PvP
 
-- [ ] Kampfsystem → Notenkonkurrenz (ATT/DEF, Cooldown pro Ziel, Kampflog)
-- [ ] Banden/WGs: erstellen/beitreten, gemeinsame Kasse, gemeinsamer Chat
-- [ ] Freunde/Nachrichten
-- [ ] Highscore (Spieler + WGs)
+- [x] Kampfsystem → Notenkonkurrenz
+- [x] WGs: gründen, einziehen, gemeinsame Kasse, Ausbauten, Zettel
+- [x] Nachrichten mit Ablehnen und Melden (Freundesliste offen)
+- [x] Highscore (Spieler + WGs)
 
 ### Phase 5 – Mobile/PWA
 
-- [ ] `manifest.json`, Service Worker, installierbar
-- [ ] Performance-/Mobile-Pass
+- [x] Web-Manifest (Service Worker bewusst weggelassen)
+- [x] Mobile-Pass
 - [ ] Web-Push-Notifications: Empfehlung weglassen – passt zum ruhigeren
       Nostalgie-Stil, vermeidet Sucht-Mechanik, jederzeit nachrüstbar
 

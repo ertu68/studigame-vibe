@@ -1,0 +1,25 @@
+{{define "title"}}Highscore{{end}}
+{{define "content"}}
+<nav class="tabs" aria-label="Listen">
+  <a href="/highscore" {{if eq .Tab "studium"}}aria-current="page"{{end}}>Studium</a>
+  <a href="/highscore?liste=wg" {{if eq .Tab "wg"}}aria-current="page"{{end}}>WGs</a>
+  <a href="/highscore?liste=spenden" {{if eq .Tab "spenden"}}aria-current="page"{{end}}>Spenden</a>
+</nav>
+<div class="box">
+  {{if eq .Tab "wg"}}
+  <table>
+    <tr><th>#</th><th>WG</th><th class="num">Leute</th><th class="num">ECTS</th></tr>
+    {{range $i, $w := .WGs}}<tr {{if eq $w.ID $.Me.WGID}}class="me"{{end}}><td>{{rank $i}}</td><td>{{$w.Name}}</td><td class="num">{{$w.Members}}</td><td class="num">{{ects $w.Points}}</td></tr>
+    {{else}}<tr><td colspan="4" class="soft">Noch keine WG. <a href="/wg">Gründe die erste.</a></td></tr>{{end}}
+  </table>
+  {{else}}
+  <table>
+    <tr><th>#</th><th></th><th>Name</th><th class="wide">Fach</th><th class="wide">WG</th><th class="num">{{if eq .Tab "spenden"}}Gespendet{{else}}ECTS{{end}}</th></tr>
+    {{range .Rows}}<tr {{if eq .ID $.Me.ID}}class="me"{{end}}><td>{{.Rank}}</td><td class="face">{{avatar .ID .SubjectName}}</td><td>{{template "person" .}}</td><td class="wide">{{.SubjectName}}</td><td class="wide">{{.WGName}}</td><td class="num">{{if eq $.Tab "spenden"}}{{cents .DonatedCents}}{{else}}{{ects .ECTSCents}}{{end}}</td></tr>{{end}}
+  </table>
+  {{end}}
+</div>
+{{if .Rank}}<p>Du stehst auf Platz <span class="mark">{{.Rank}}</span>. Abschlüsse zählen vor ECTS.</p>{{end}}
+{{if eq .Tab "spenden"}}<p class="small soft">Hier landet, was nicht mehr in den Geld-Behälter passte. Ob das Großzügigkeit war, weiß nur die Person selbst.</p>{{end}}
+{{if eq .Tab "wg"}}<p class="small soft">Gezählt werden die ECTS aller Leute, ein Abschluss sind 180.</p>{{end}}
+{{end}}

@@ -31,7 +31,8 @@ type CollectParams struct {
 	Duration       time.Duration
 	ContainerLevel int     // 0-4, bigger container carries more
 	Mood           int     // 0-100, tired characters collect less
-	SkillFactor    float64 // Lerneffizienz bonus; 0 (unset) means 1.0
+	SkillFactor    float64 // all multiplicative bonuses; 0 (unset) means 1.0
+	CentsPerBottle int     // deposit of the day the shift started; 0 means the default
 }
 
 // CollectOutcome is what a finished shift produced.
@@ -46,6 +47,28 @@ const baseBottlesPerHour = 40
 
 // centsPerBottle is the German deposit on a single bottle.
 const centsPerBottle = 25
+
+// depositByWeekday is the going rate per bottle, indexed by time.Weekday.
+// Party nights leave the good bottles behind, so weekends pay better.
+var depositByWeekday = [7]int{30, 28, 24, 25, 22, 26, 28}
+
+// DepositCents is what a bottle brings on the given weekday.
+func DepositCents(day time.Weekday) int { return depositByWeekday[day] }
+
+// shiftEfficiency rewards checking in often: the good bottles go first. The
+// job has no such penalty, which makes it the better choice overnight.
+func shiftEfficiency(d time.Duration) float64 {
+	switch {
+	case d <= 15*time.Minute:
+		return 1.25
+	case d <= time.Hour:
+		return 1
+	case d <= 4*time.Hour:
+		return 0.9
+	default:
+		return 0.8
+	}
+}
 
 // ResolveCollect computes the outcome of a finished shift. The roll is the
 // random component and must be in [0,1); it is drawn when the action is
@@ -64,14 +87,18 @@ func ResolveCollect(p CollectParams, roll float64) CollectOutcome {
 	luckFactor := 0.8 + 0.4*clamp01(roll)
 
 	skillFactor := gearRatio(p.SkillFactor)
-	bottles := int(baseBottlesPerHour * hours * moodFactor * containerFactor * luckFactor * skillFactor)
+	bottles := int(baseBottlesPerHour * hours * shiftEfficiency(p.Duration) * moodFactor * containerFactor * luckFactor * skillFactor)
 	if bottles < 0 {
 		bottles = 0
 	}
 
+	price := p.CentsPerBottle
+	if price <= 0 {
+		price = centsPerBottle
+	}
 	return CollectOutcome{
 		Bottles:       bottles,
-		EarningsCents: bottles * centsPerBottle,
+		EarningsCents: bottles * price,
 		MoodDelta:     moodCost(p.Duration),
 	}
 }

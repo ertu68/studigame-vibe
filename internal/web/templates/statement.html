@@ -1,0 +1,10 @@
+{{define "title"}}Kontoauszug{{end}}
+{{define "content"}}
+<div class="box">
+  <h1>Kontoauszug</h1>
+  <table>
+    <tr><th>Datum</th><th>Zweck</th><th class="num">Betrag</th><th class="num wide">Danach</th></tr>
+    {{range .Ledger}}<tr><td class="small">{{.At}}</td><td>{{.Reason}}</td><td class="num {{if lt .DeltaCents 0}}bad{{else}}good{{end}}">{{cents .DeltaCents}}</td><td class="num wide">{{cents .BalanceCents}}</td></tr>{{end}}
+  </table>
+</div>
+{{end}}

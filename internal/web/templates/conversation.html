@@ -1,0 +1,14 @@
+{{define "title"}}Post mit {{.Player.Name}}{{end}}
+{{define "content"}}
+<div class="box">
+  <h1>Post mit {{.Player.Name}}</h1>
+  <form class="in" method="post" action="/post/{{.Player.ID}}">{{template "csrf" .CSRFToken}}
+    <div class="field"><label for="body">Nachricht</label><textarea id="body" name="body" rows="3" maxlength="{{.MaxLength}}" required></textarea></div>
+    <div class="row"><button class="btn">Abschicken</button> <a class="small" href="/spieler/{{.Player.ID}}">Zum Profil</a></div>
+  </form>
+</div>
+{{if .Messages}}
+<div class="box"><h2>Verlauf</h2><ul class="log">{{range .Messages}}<li {{if .Mine}}class="mine"{{end}}><time>{{.At}}</time><b>{{if .Mine}}Du{{else}}{{.Sender}}{{end}}</b><p>{{.Body}}</p>
+  {{if not .Mine}}<form method="post" action="/spieler/{{.SenderID}}/melden">{{template "csrf" $.CSRFToken}}<button class="linkish" name="message" value="{{.ID}}">Melden</button></form>{{end}}</li>{{end}}</ul></div>
+{{end}}
+{{end}}

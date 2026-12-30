@@ -1,42 +1,19 @@
+{{define "title"}}Einschreiben{{end}}
 {{define "content"}}
-<div class="max-w-md mx-auto py-12">
-  <div class="card">
-    <h1 class="text-2xl font-display text-ink mb-6">Registrieren</h1>
-
-    {{if .Error}}
-    <div class="flash-error mb-4">
-      <p>{{.Error}}</p>
-    </div>
-    {{end}}
-
-    <form method="post" action="/register">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
-
-      {{template "form_field" dict "Type" "text" "Name" "name" "Label" "Name"
-      "Value" .Name "Required" true}} {{template "form_field" dict "Type"
-      "email" "Name" "email" "Label" "E-Mail" "Value" .Email "Required" true}}
-      {{template "form_field" dict "Type" "password" "Name" "password" "Label"
-      "Passwort" "Required" true "Help" "Mindestens 8 Zeichen"}}
-
-      <div class="form-field">
-        <label class="form-label" for="city">Heimatstadt</label>
-        <select class="form-input" id="city" name="city" required>
-          {{range .Cities}}
-          <option value="{{.}}" {{if eq $.City .}}selected{{end}}>{{.}}</option>
-          {{end}}
-        </select>
-      </div>
-
-      {{template "button" dict "Type" "submit" "Text" "Registrieren"}}
-    </form>
-
-    <div class="mt-4 text-center">
-      <p>
-        <a href="/login" class="text-primary hover:text-primary-hover"
-          >Schon registriert? Login</a
-        >
-      </p>
-    </div>
-  </div>
-</div>
+<div class="narrow">{{template "error" .}}
+<div class="box">
+  <h1>Einschreiben</h1>
+  <form class="in" method="post" action="/register">{{template "csrf" .CSRFToken}}
+    {{template "field" dict "Name" "name" "Label" "Spielername" "Type" "text" "Value" .Name "Auto" "nickname" "Max" 40 "Help" "Kein echter Name nötig. Andere sehen ihn."}}
+    {{template "field" dict "Name" "email" "Label" "E-Mail" "Type" "email" "Value" .Email "Auto" "email" "Help" "Nur für Bestätigung und Passwort. Niemand sieht sie."}}
+    {{template "field" dict "Name" "password" "Label" "Passwort" "Type" "password" "Value" "" "Auto" "new-password" "Help" "Mindestens 8 Zeichen"}}
+    <div class="field"><label for="city">Heimatstadt</label>
+      <select id="city" name="city" required>{{range .Cities}}<option {{if eq $.City .}}selected{{end}}>{{.}}</option>{{end}}</select>
+      <small>Steht in deinem Profil.</small></div>
+    {{if .NeedsInvite}}{{template "field" dict "Name" "invite" "Label" "Einladungscode" "Type" "text" "Value" "" "Auto" "off"}}{{end}}
+    <button class="btn">Einschreiben</button>
+    <p class="small soft">Was wir speichern, steht im <a href="/datenschutz">Datenschutz</a>.</p>
+    <p class="small"><a href="/login">Schon eingeschrieben? Anmelden</a></p>
+  </form>
+</div></div>
 {{end}}

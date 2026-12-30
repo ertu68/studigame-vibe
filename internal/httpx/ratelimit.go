@@ -74,7 +74,7 @@ func (l *IPRateLimiter) Middleware(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ip := ClientIP(r)
 		if !l.Allow(ip) {
-			http.Error(w, "zu viele Versuche, bitte spaeter erneut versuchen", http.StatusTooManyRequests)
+			http.Error(w, "Zu viele Versuche. Warte eine Minute.", http.StatusTooManyRequests)
 			return
 		}
 		next(w, r)

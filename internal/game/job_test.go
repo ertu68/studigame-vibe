@@ -15,25 +15,31 @@ func TestResolveJob(t *testing.T) {
 		{
 			name:          "one hour rested pays the flat wage",
 			params:        JobParams{Duration: time.Hour, Mood: 100},
-			wantEarnings:  800,
+			wantEarnings:  900,
 			wantMoodDelta: -5,
 		},
 		{
 			name:          "exhausted character earns 60 %",
 			params:        JobParams{Duration: time.Hour, Mood: 0},
-			wantEarnings:  480,
+			wantEarnings:  540,
+			wantMoodDelta: -5,
+		},
+		{
+			name:          "each finished semester raises the wage",
+			params:        JobParams{Duration: time.Hour, Mood: 100, Semesters: 3},
+			wantEarnings:  1200,
 			wantMoodDelta: -5,
 		},
 		{
 			name:          "four hours scale linearly",
 			params:        JobParams{Duration: 4 * time.Hour, Mood: 100},
-			wantEarnings:  3200,
+			wantEarnings:  3600,
 			wantMoodDelta: -20,
 		},
 		{
 			name:          "short shift still costs mood",
 			params:        JobParams{Duration: 15 * time.Minute, Mood: 100},
-			wantEarnings:  200,
+			wantEarnings:  225,
 			wantMoodDelta: -2,
 		},
 	}

@@ -1,33 +1,13 @@
+{{define "title"}}Neu anfangen{{end}}
 {{define "content"}}
-<div class="max-w-md mx-auto py-12">
-  <div class="card">
-    <h1 class="text-2xl font-display text-ink mb-2">Neu anfangen</h1>
-    <p class="text-sm mb-6">
-      Such dir ein Studienfach aus und einen Namen. Beides bleibt, wie es ist.
-    </p>
-
-    {{if .Error}}
-    <div class="flash-error mb-4">
-      <p>{{.Error}}</p>
-    </div>
-    {{end}}
-
-    <form method="post" action="/character/new">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
-
-      <div class="form-field">
-        <label class="form-label" for="subject">Studienfach</label>
-        <select class="form-input" id="subject" name="subject" required>
-          {{range .Subjects}}
-          <option value="{{.ID}}">{{.Name}}</option>
-          {{end}}
-        </select>
-      </div>
-
-      {{template "form_field" dict "Type" "text" "Name" "name" "Label"
-      "Spielername" "Value" .Name "Required" true "Help" "3 bis 20 Zeichen"}}
-      {{template "button" dict "Type" "submit" "Text" "Losgehen"}}
-    </form>
-  </div>
-</div>
+<div class="narrow">{{template "error" .}}
+<div class="box">
+  <h1>Neu anfangen in {{.Edition.Name}}</h1>
+  <form class="in" method="post" action="/character/new">{{template "csrf" .CSRFToken}}
+    {{template "field" dict "Name" "name" "Label" "Spielername" "Type" "text" "Value" .Name "Max" 20 "Auto" "off" "Help" .NameRules}}
+    {{template "subjects" .}}
+    <p class="small soft">Der Name bleibt. Das Fach kannst du nach dem ersten Abschluss wechseln.</p>
+    <button class="btn">Losgehen</button>
+  </form>
+</div></div>
 {{end}}

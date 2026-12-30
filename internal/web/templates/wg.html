@@ -1,0 +1,58 @@
+{{define "title"}}WG{{end}}
+{{define "content"}}
+{{if .WG}}
+<div class="box">
+  <h1>{{.WG.Name}}</h1>
+  <table>
+    {{range .Members}}<tr {{if eq .ID $.Me.ID}}class="me"{{end}}><td class="face">{{avatar .ID .SubjectName}}</td><td>{{template "person" .}}{{if eq .ID $.WG.FounderID}} <span class="small">Hauptmiete</span>{{end}}</td><td class="num">{{ects .ECTSCents}} ECTS</td>
+    {{if $.Founder}}<td class="num">{{if ne .ID $.Me.ID}}<details><summary>Kündigen</summary><form method="post" action="/wg/rauswerfen">{{template "csrf" $.CSRFToken}}<button class="btn danger" name="member" value="{{.ID}}">Rauswerfen</button></form></details>{{end}}</td>{{end}}</tr>{{end}}
+  </table>
+  <div class="in">
+    <p>{{.WG.Members}} von {{.MaxMembers}} Zimmern belegt. {{if .WG.Open}}Wer will, kann einziehen.{{else}}Zurzeit zieht niemand ein.{{end}}</p>
+    <div class="row">
+      {{if .Founder}}<form method="post" action="/wg/tuer">{{template "csrf" .CSRFToken}}{{if .WG.Open}}<button class="btn plain" name="open" value="0">Tür zumachen</button>{{else}}<button class="btn plain" name="open" value="1">Zimmer anbieten</button>{{end}}</form>{{end}}
+      <details><summary>Ausziehen</summary><form method="post" action="/wg/ausziehen">{{template "csrf" .CSRFToken}}<button class="btn danger">Ausziehen, Geld in der Kasse bleibt</button></form></details>
+    </div>
+  </div>
+</div>
+<div class="box">
+  <h2>WG-Kasse: {{cents .WG.CashCents}}</h2>
+  <form class="in" method="post" action="/wg/kasse">{{template "csrf" .CSRFToken}}
+    <div class="field"><label for="euros">Einzahlen (Euro)</label><input id="euros" name="euros" type="number" min="1" step="1" inputmode="numeric" required></div>
+    <button class="btn">Einzahlen</button>
+    <p class="small soft">Raus geht nur, was ihr gemeinsam kauft.</p>
+  </form>
+  <table>
+    {{range .Upgrades}}<tr><td><b>{{.Name}}</b> <span class="small soft">Stufe {{.Level}} von {{$.MaxLevel}}</span><br><span class="small">{{.Description}}</span></td>
+    <td class="num">{{if .CostCents}}<form method="post" action="/wg/ausbauen">{{template "csrf" $.CSRFToken}}<button class="btn" name="upgrade" value="{{.Slug}}" {{if lt $.WG.CashCents .CostCents}}disabled{{end}}>{{cents .CostCents}}</button></form>{{else}}fertig{{end}}</td></tr>{{end}}
+  </table>
+</div>
+<div class="box">
+  <h2>Zettel am Kühlschrank</h2>
+  <form class="in" method="post" action="/wg/brett">{{template "csrf" .CSRFToken}}
+    <div class="field"><label for="body">Neuer Zettel</label><textarea id="body" name="body" rows="2" maxlength="{{.MaxLength}}" required></textarea></div>
+    <button class="btn">Anpinnen</button>
+  </form>
+  {{if .Board}}<ul class="log">{{range .Board}}<li><time>{{.At}}</time><b><a href="/spieler/{{.SenderID}}">{{.Sender}}</a></b><p>{{.Body}}</p>
+    {{if not .Mine}}<form method="post" action="/spieler/{{.SenderID}}/melden">{{template "csrf" $.CSRFToken}}<button class="linkish" name="message" value="{{.ID}}">Melden</button></form>{{end}}</li>{{end}}</ul>{{end}}
+</div>
+{{else}}
+<div class="box">
+  <h1>Zimmer gesucht</h1>
+  <div class="in"><p>Eine WG teilt sich Kasse, WLAN, Bücherregal und Kaffeemaschine. Alle Leute darin verdienen und lernen dadurch mehr.</p></div>
+  <table>
+    <tr><th>WG</th><th class="num">Leute</th><th class="num wide">ECTS</th><th></th></tr>
+    {{range .Offers}}<tr><td>{{.Name}}</td><td class="num">{{.Members}} / {{$.MaxMembers}}</td><td class="num wide">{{ects .Points}}</td>
+      <td class="num"><form method="post" action="/wg/einziehen">{{template "csrf" $.CSRFToken}}<button class="btn" name="wg" value="{{.ID}}">Einziehen</button></form></td></tr>
+    {{else}}<tr><td colspan="4" class="soft">Gerade ist nirgends ein Zimmer frei.</td></tr>{{end}}
+  </table>
+</div>
+<div class="box">
+  <h2>Selbst gründen</h2>
+  <form class="in" method="post" action="/wg/gruenden">{{template "csrf" .CSRFToken}}
+    {{template "field" dict "Name" "name" "Label" "Name der WG" "Type" "text" "Value" "" "Max" 20 "Auto" "off" "Help" .NameRules}}
+    <button class="btn" {{if lt .Me.MoneyCents .FoundCost}}disabled{{end}}>Gründen, {{cents .FoundCost}} Kaution</button>
+  </form>
+</div>
+{{end}}
+{{end}}

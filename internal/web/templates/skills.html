@@ -1,85 +1,37 @@
+{{define "title"}}Weiterbildung{{end}}
 {{define "content"}}
-<div class="max-w-xl mx-auto py-8">
-  <h1 class="text-2xl font-display text-ink mb-6 flex items-center gap-2">
-    {{icon "brain" "h-6 w-6 text-primary"}}Weiterbildung
-  </h1>
-
-  <script src="/static/js/actions.js"></script>
-
-  {{if .Error}}
-  <div class="flash-error mb-4">
-    <p>{{.Error}}</p>
+{{if .Training}}
+<div class="box">
+  <h1>{{.TrainingName}}, Stufe {{.Training.Level}}</h1>
+  <div class="in">
+    <p class="clock" data-left="{{.TrainingRefresh}}" data-reload>{{.TrainingLeft}}</p>
+    <p class="soft">Läuft neben Arbeit und Studium. Fertig um {{.TrainingBack}}.</p>
+    <details><summary>Abbrechen</summary>
+      <form method="post" action="/skills/cancel">{{template "csrf" .CSRFToken}}<input type="hidden" name="id" value="{{.Training.ID}}"><button class="btn danger">Abbrechen, 80 % zurück</button></form>
+    </details>
   </div>
-  {{end}}
-
-  <p class="text-sm text-soft mb-4">
-    Studium {{.Subject}}. Wer dazulernt, steigt auf — jede Stufe kostet mehr als
-    die vorige. Läuft eine Weiterbildung, ist ein Skill gesperrt.
-  </p>
-
-  {{if .Training}}
-  <div class="card mb-6">
-    <h2 class="text-xl font-display text-ink mb-3">Weiterbildung läuft</h2>
-    <p class="mb-2">
-      Du lernst
-      <strong>{{.Training.Skill}} auf Stufe {{.Training.Level}}</strong>.
-    </p>
-    <div
-      x-data="countdown('{{.TrainingEndsAt}}')"
-      data-ends-at="{{.TrainingEndsAt}}"
-      class="mb-4"
-    >
-      <p x-show="!expired">
-        Noch
-        <span class="font-display text-lg text-primary" x-text="display"></span
-        >.
-      </p>
-      <p x-show="expired">Gleich fertig, lädt neu …</p>
-    </div>
-    <noscript
-      ><p class="mb-4 text-sm text-soft">
-        Noch {{.TrainingRemaining}}.
-      </p></noscript
-    >
-    <form method="post" action="/skills/cancel">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
-      <input type="hidden" name="id" value="{{.Training.ID}}" />
-      {{template "button" dict "Type" "submit" "Text" "Abbruch (80 % zurück)"
-      "Ghost" true}}
-    </form>
-  </div>
-  {{end}}
-
-  <div class="space-y-4">
+</div>
+{{end}}
+<div class="box">
+  <h2>Kursangebot</h2>
+  <table>
     {{range .Skills}}
-    <div class="card">
-      <div class="flex items-start justify-between gap-4">
-        <div>
-          <h2 class="text-xl font-display text-ink">{{.Name}}</h2>
-          <p class="text-sm text-soft mt-1">{{.Description}}</p>
-        </div>
-        <span class="badge whitespace-nowrap"
-          >Stufe {{.Level}}/{{.MaxLevel}}</span
-        >
-      </div>
-      {{template "progress_bar" dict "Percent" (percent .Level .MaxLevel)
-      "Class" "mt-3"}}
-      <div class="mt-4 flex items-center justify-between gap-4">
-        {{if .AtMax}}
-        <p class="text-sm text-soft">Ausgelernt.</p>
-        {{else}}
-        <p class="text-sm">
-          Nächste Stufe: <strong>{{cents .CostCents}}</strong>.
-        </p>
-        <form method="post" action="/skills/train">
-          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
-          <input type="hidden" name="skill" value="{{.Slug}}" />
-          {{template "button" dict "Type" "submit" "Text" "Lernen"}}
-        </form>
-        {{end}}
-      </div>
-    </div>
+    <tr>
+      <td><b>{{.Name}}</b> <span class="small soft">Stufe {{.Level}} von {{.MaxLevel}}</span><br><span class="small">{{.Description}}</span>
+        <progress max="{{.MaxLevel}}" value="{{.Level}}" aria-label="{{.Name}}"></progress></td>
+      <td class="num">{{if .CostCents}}
+        <form method="post" action="/skills/train">{{template "csrf" $.CSRFToken}}
+          <button class="btn" name="skill" value="{{.Slug}}" {{if or $.Training (lt $.Me.MoneyCents .CostCents)}}disabled{{end}}>{{cents .CostCents}}</button><br><span class="small soft">{{.Duration}}</span></form>
+        {{else}}ausgelernt{{end}}</td>
+    </tr>
     {{end}}
-  </div>
+  </table>
+</div>
+<div class="box">
+  <h2>Campus-Kiosk</h2>
+  <form class="in" method="post" action="/kiosk/coffee">{{template "csrf" .CSRFToken}}
+    <p>{{if .CoffeeUntil}}Der Kaffee wirkt bis {{.CoffeeUntil}}. Noch einer verlängert um 2 Stunden.{{else}}Ein Kaffee halbiert die Dauer jeder Weiterbildung, die du in den nächsten 2 Stunden anfängst.{{end}}</p>
+    <button class="btn plain" {{if lt .Me.MoneyCents .CoffeeCost}}disabled{{end}}>Kaffee, {{cents .CoffeeCost}}</button>
+  </form>
 </div>
 {{end}}

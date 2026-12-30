@@ -2,17 +2,24 @@ package game
 
 import "time"
 
-// JobRatePerHourCents is the fixed hourly Werkstudent-Wage in cents — the
-// single tuning knob for the job action. Steady income: no bottle luck, always
-// the same per hour, unlike collecting. Lower than the peak collect yield, but
-// reliable.
-const JobRatePerHourCents = 800 // 8,00 €/h
+// The job wage is steady: no luck, no penalty for long shifts, and it rises with
+// every finished semester. That is what ECTS buy during a run.
+const (
+	JobRatePerHourCents = 900 // 9,00 €/h in the first semester
+	JobRaisePerSemester = 100 // +1,00 €/h per finished semester
+)
+
+// JobRate is the hourly wage after the given number of finished semesters.
+func JobRate(semestersDone int) int {
+	return JobRatePerHourCents + JobRaisePerSemester*semestersDone
+}
 
 // JobParams are the inputs to a finished job shift.
 type JobParams struct {
 	Duration    time.Duration
 	Mood        int     // 0-100, tired characters earn less
-	SkillFactor float64 // Auftreten bonus; 0 (unset) means 1.0
+	SkillFactor float64 // all multiplicative bonuses; 0 (unset) means 1.0
+	Semesters   int     // finished semesters, each raises the wage
 }
 
 // JobOutcome is what a finished job shift produced. Worth noting: unlike
@@ -29,7 +36,7 @@ func ResolveJob(p JobParams) JobOutcome {
 	hours := p.Duration.Hours()
 	moodFactor := 0.6 + 0.4*clamp01(float64(p.Mood)/100)
 	skillFactor := gearRatio(p.SkillFactor)
-	earnings := int(JobRatePerHourCents * hours * moodFactor * skillFactor)
+	earnings := int(float64(JobRate(p.Semesters)) * hours * moodFactor * skillFactor)
 	return JobOutcome{
 		EarningsCents: earnings,
 		MoodDelta:     moodCost(p.Duration),

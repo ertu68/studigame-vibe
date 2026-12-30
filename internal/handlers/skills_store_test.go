@@ -216,7 +216,7 @@ func TestCancelSkillTrainingRefundsEightyPercent(t *testing.T) {
 	}
 }
 
-// A higher Lerneffizienz is frozen into a collect shift at start, so a skill
+// A higher Pfandblick is frozen into a collect shift at start, so a skill
 // level-up mid-shift cannot retroactively boost it.
 func TestSkillFactorFreezesIntoCollectShift(t *testing.T) {
 	conn := testDB(t)
@@ -228,10 +228,10 @@ func TestSkillFactorFreezesIntoCollectShift(t *testing.T) {
 		t.Fatalf("seed skilled: %v", err)
 	}
 
-	if err := StartCollect(conn, plain, time.Hour, start); err != nil {
+	if err := StartAction(conn, plain, "collect", time.Hour, start); err != nil {
 		t.Fatalf("start plain shift: %v", err)
 	}
-	if err := StartCollect(conn, skilled, time.Hour, start); err != nil {
+	if err := StartAction(conn, skilled, "collect", time.Hour, start); err != nil {
 		t.Fatalf("start skilled shift: %v", err)
 	}
 

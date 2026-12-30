@@ -6,6 +6,9 @@ observability, Kubernetes). It summarises the first, AI-built version
 (`studigame-plan.md`, `ROADMAP.md`, `README.md`, `CHANGELOG.md`, `CLAUDE.md`,
 code). Architecture is given as hints only, so you design it yourself.
 
+It describes the state before the v1 beta. The current code no longer uses htmx,
+Alpine, Tailwind or a waitlist; `README.md` has the present state.
+
 **Depth legend:** **Deep** = design and explain trade-offs · **Working** = set up and
 use properly · **Awareness** = know what it is and when you'd need it.
 

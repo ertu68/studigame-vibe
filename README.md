@@ -13,87 +13,43 @@ fiktive Uni-Stadt, Studienfach übernimmt die Rolle des Klassensystems.
 
 ## Stand
 
-- **Phase 0** (Landingpage/Warteliste): `GET /`, `POST /waitlist` — htmx-Formular ohne Reload.
-- **Phase 1** (Grundgerüst): SQLite-Schema, Registrierung/Login/Logout, Passwort-Reset
-  (SMTP vorkonfigurierbar, fallback auf Konsolenlogging), Double-Opt-In mit E-Mail-Verifikation,
-  Session-Cookies, CSRF (double-submit cookie), Rate-Limiting auf Login/Register/Reset, Basis-Layout.
-- **Phase 2** (Design-System): Tailwind CSS mit semantischen Farb-Tokens,
-  responsive mobile-first Layouts, wiederverwendbare Komponentenbibliothek, Statusleiste,
-  Bottom-Navigation. Komponenten sind handgebaute Tailwind-Partials, bewusst ohne DaisyUI
-  (neue Dependency für funktionierenden Code wäre Rückschritt). Das Design ist das
-  „Studigame-Look": Indigo+Lime auf neutralem Slate, statt Pennergame-Braun/Gold/Grün.
-  Ein **Light/Dark-Umschalter** in der Statusleiste (CSS-Variablen + `data-theme`,
-  Auswahl in `localStorage`), Icons als **inline Lucide-SVGs** über den Go-Helper
-  `icon "name"` (kein Icon-Font, kein npm). Die Statusleiste zeigt den Geld-Behälter
-  als Stat mit Fortschrittsbalken zur nächsten Stufe und Level-Badge; die
-  Bottom-Navigation nutzt Icons mit aktivem Zustand.
-- **Phase 3** (Kernschleife): Editionen, Studienfächer, Charaktere, Kassenbuch und
-  Aktionen im Schema; Charaktererstellung, Dashboard und die Aktionen stehen.
-  Schichten von 15 Minuten bis 8 Stunden, Ergebnis wird beim Zurückkommen ausgewürfelt,
-  Überlauf aus dem vollen Behälter geht in den Spendentopf. Zwei Aktionen: das
-  Flaschensammeln (Glück + Behälter) und der **Werkstudenten-Job** (fester Stundenlohn),
-  aufgelöst über einen `kind`-Dispatch mit gemeinsamem Buchungspfad. Die Restzeit einer
-  laufenden Schicht zählt im Browser live runter (Alpine.js), der Meta-Refresh bleibt als
-  No-JS-Fallback. Der erste Geld-Sink steht: **Behälter-Upgrade** als sofortiger Kauf
-  (überlineare Kostenkurve `2000 × Level^1.8` Cent, Max-Stufe 4), Knopf auf dem Dashboard,
-  Ledger-Debit in einer Transaktion. Dazu ein **Skillbaum (Weiterbildung)** mit drei
-  Skills (Lerneffizienz, Auftreten, Konzentration), einem Slot pro Charakter,
-  überlinearer Kostenkurve und Studienfach-Boni — erreichbar über „Lernen“ in der
-  Bottom-Navigation. Das Dashboard zeigt die Skill-Stufen im Kartenblock
-  „Dein Stand". Dazu passives **BAföG** als Grundeinkommen: nach dem
-  Beantragen (Knopf auf dem Dashboard) trifft alle 6 Stunden ein fester Betrag
-  ein, ohne Schicht und ohne Laune-Kosten. Und ein erster Teil des Shops: der
-  **Campus-Kiosk** verkauft einen Kaffee-Boost (2 €), der für 2 Stunden die
-  Weiterbildungsdauer halbiert. Als dritte Aktion kommt der **Nebenverdienst**
-  (Hausarbeit ghostwriten / Spickzettel verticken) mit Risiko dazu: mehr Geld
-  als der Job, aber 30 % Chance, erwischt zu werden.
+**v1 Beta: spielbar von der Registrierung bis zum Abschluss.** Offen sind nur
+Aufgaben außerhalb des Codes (Domain, Server, Mail, Rechtstexte, siehe
+[ROADMAP.md](./ROADMAP.md)).
 
-Der Code ist auf dem Studigame-Stand: ein Go-Modul `studigame`, eine fiktive
-Uni-Stadt („Studistadt“) als Edition, Studienfach statt Bezirk als
-Klassensystem. Details zum Konzept in `studigame-plan.md` (Abschnitt 3, 3a, 3b).
+| Bereich | Was es gibt |
+| --- | --- |
+| Ziel | 180 ECTS in sechs Semestern, Abschlussarbeit, danach neues Studium mit Titel und dauerhaft 10 % mehr Ertrag (höchstens fünfmal) |
+| Schichten | Leergut (Pfandkurs je Wochentag), Werkstudenten-Job (Lohn steigt je Semester), Nebenverdienst (Risiko), Lernen; 15 Minuten bis 8 Stunden, abbrechbar |
+| Geld | Behälter in fünf Stufen, Überlauf in den Spendentopf, BAföG, Shop, Kiosk, Weiterbildung, Kontoauszug |
+| Andere Leute | Highscore (Studium, WGs, Spenden), Profile, private Nachrichten, WGs mit Kasse, Ausbau und Zetteln, Notenkonkurrenz |
+| Schutz | Erstsemester-Schutz, Duell-Pausen, Post ablehnen, Melden, Sperren über die Kommandozeile |
+| Konto | Double-Opt-In, Passwort ändern und zurücksetzen, Account löschen, optionaler Einladungscode |
 
-Spielregeln leben infra-frei in `internal/game`, Aktionen in
-`internal/handlers/*_store.go` — der Plan-Entwurf von getrenntem `internal/actions`
-ist verworfen, „eine Datei pro Aktion“ hat sich in `handlers` niedergeschlagen.
+Beim Seitenaufruf wird nachgerechnet, was inzwischen fällig ist. Es läuft kein
+Hintergrundjob außer dem Aufräumen abgelaufener Daten.
 
-Aktueller Kern = **Sammeln + Werkstudenten-Job + Nebenverdienst (Risiko) mit
-Geld-Behälter und Charity-Überlauf plus Behälter-Upgrade, Skillbaum
-(Weiterbildung), passivem BAföG (Grundeinkommen alle 6 Stunden), Campus-Kiosk
-(Kaffee-Boost) und Campus-Shop**. Der Campus-Shop bietet Ausrüstung, Instrumente
-und Wohnungsoptionen zum Kauf an. Spieler können Geld ausgeben, um passive
-Einkommensquellen zu erhalten oder ihren Behälter weiter zu erweitern. Die
-Effekte wirken: Wohnung/Fahrrad vergrößern den Behälter, Instrumente und
-Studentenausweis zahlen stündlich (max. 24 h am Stück), das Notebook mildert
-Laune-Verluste. Ohne Schicht erholt sich die Laune (+5 pro Stunde). Beides
-wird beim Seitenaufruf nachgerechnet, es läuft kein Hintergrundjob.
-Klausuren bringen ECTS-Punkte, die getrennt vom Geld am Charakter stehen.
-
-Die
-Restzeit laufender Aktionen zählt im Browser live runter (Alpine.js, neben
-htmx als einziges Frontend-JS, kein Build-Schritt). Charaktererstellung fragt
-das Studienfach ab, das jetzt im Skillbaum mitredet (Kosten- und Dauer-Boni).
-Als Nächstes: Balancing spielen und bewerten (siehe `studigame-plan.md` §3b und ROADMAP).
-
-Name ist entschieden (Studigame), Domain ist noch offen — siehe `.env.example`.
+**Aussehen:** Browsergame von 2007, betrieben von einem Prüfungsamt. Kästen mit
+Titelbalken, linierte Tabellen, Verdana, keine runden Ecken. Pixel-Avatare
+entstehen aus der Charakter-ID, der Geld-Behälter füllt sich sichtbar. Eine
+handgeschriebene CSS-Datei, kein Build. Hell und dunkel.
 
 ## Entwicklung
 
 ```
 cp .env.example .env
 make              # zeigt die verfügbaren Ziele (Standardziel)
-make run          # startet lokal auf :8410, SQLite-Datei landet lokal
+make run          # startet lokal auf :8410, Mails landen im Log
 make test
 make ci           # Formatierung, vet, Lint, Tests und Schwachstellencheck
-make css          # baut CSS mit Tailwind
-make watch        # beobachtet CSS-Änderungen
 ```
 
 `golangci-lint` und `govulncheck` sind als Go-Tools in `go.mod` versioniert und werden
 über `go tool` ausgeführt; eine separate Installation ist nicht nötig.
 
-Die Tailwind-Standalone-CLI liegt nicht im Repo. `make css` lädt beim ersten Aufruf
-das passende Binary für die eigene Plattform nach `./tailwindcss` (git-ignoriert);
-der Docker-Build holt sich die Linux-Variante selbst.
+`TestPacing` spielt ein ganzes Studium mit den echten Regeln durch. Wer an Zahlen
+dreht, sieht dort sofort die neue Studiendauer:
+`go test ./internal/handlers -run Pacing -v`.
 
 Pull Requests nach `main` prüfen Branch-Namen und PR-Titel mit einem Bash-Skript
 auf das vereinbarte Format. Der PR-Titel ist die Vorlage für den Squash-Commit;
@@ -103,33 +59,41 @@ Abhängigkeiten oder Commitlint nötig.
 ## Deploy
 
 ```
+cp .env.example .env      # APP_ENV=production und alle Werte darunter setzen
 docker compose up -d --build
 ```
 
-`docker-compose.yml` baut die App und startet Caddy als TLS-terminierenden Reverse Proxy.
-`SITE_DOMAIN` in `.env` setzen, bevor es auf einem echten Server läuft.
+Caddy holt das TLS-Zertifikat für `SITE_DOMAIN` selbst. Mit `APP_ENV=production`
+startet der Server nur, wenn SMTP, Absender, Domain und Betreiberdaten gesetzt
+sind, und nennt sonst, was fehlt. Impressum und Datenschutzerklärung füllen sich
+aus `.env`; die Texte sind ein Entwurf und vor dem Start zu prüfen.
+
+| Aufgabe | Befehl |
+| --- | --- |
+| Backup (Cron, 14 Tage Aufbewahrung) | `scripts/backup.sh` |
+| Meldungen ansehen | `docker compose exec app ./server reports` |
+| Person sperren, entsperren | `docker compose exec app ./server ban NAME`, `unban NAME` |
+
+Zurückspielen: App stoppen, Backup als `/data/studigame.db` ins Volume kopieren,
+`studigame.db-wal` und `studigame.db-shm` dort löschen, App starten. Die Datei muss
+dem Nutzer `app` (UID 10001) gehören.
 
 ## Struktur
 
 ```
-cmd/server/          main() — Routing, Wiring
-internal/config/      Env-Var-Konfiguration
-internal/db/          SQLite-Verbindung + Schema
-internal/auth/        Sessions, CSRF, Registrierung/Login/Reset, Mailer-Interface
-internal/httpx/       generisches HTTP-Middleware (Rate-Limiter)
-internal/handlers/    HTTP-Handler, verbindet auth/db mit Templates
+cmd/server/           main, Wartungsbefehle (admin.go)
+internal/config/      Env-Vars, Prüfung für den Produktivbetrieb
+internal/db/          SQLite, Migrationen, Backup, Aufbewahrungsfristen
+internal/auth/        Sessions, CSRF, Registrierung/Login/Reset, Mailversand
+internal/httpx/       Rate-Limit, Security-Header, Panic-Recovery
 internal/game/        reine Spielregeln, ohne DB und ohne Uhr
-internal/web/         html/template-Rendering (embed)
-internal/web/components/  Wiederverwendbare UI-Komponenten
-internal/web/templates/  Server-gerenderte Seiten
-static/css/           Tailwind CSS und kompilierte Stylesheets
-static/js/            htmx, Alpine, theme.js (Theme-Umschalter)
-static/fonts/         Platz für selbst gehostete Schriften (aktuell System-Fonts)
+internal/handlers/    routes.go (alle Routen), *_store.go (Aktionen), *_handlers.go (HTTP)
+internal/web/         Rendering, Icons, Avatare und Behälter als SVG
+internal/web/components/  Layout und wiederverwendete Bausteine
+internal/web/templates/   eine Datei pro Seite
+static/               app.css, game.js (Countdown), theme.js, Bilder, Manifest
 deploy/               Caddyfile
 ```
-
-Spielregeln (Sammelertrag, Behältergrößen, Charity-Split) liegen rein in
-`internal/game` — ohne DB und ohne Uhr, tabellengetestet.
 
 ## Mitarbeiten
 

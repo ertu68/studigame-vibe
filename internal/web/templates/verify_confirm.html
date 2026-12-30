@@ -1,28 +1,13 @@
+{{define "title"}}E-Mail bestätigen{{end}}
 {{define "content"}}
-<div class="max-w-md mx-auto py-12">
-  <div class="card">
-    <h1 class="text-2xl font-display text-ink mb-6">
-      {{if .Success}}Bestätigung erfolgreich{{else}}Fehler{{end}}
-    </h1>
-
-    {{if .Success}}
-    <div class="flash-success mb-6">
-      <p>Dein Konto ist jetzt aktiviert!</p>
-      <p class="mt-2">Du kannst dich jetzt einloggen.</p>
-    </div>
-
-    <div class="text-center mt-6">
-      <a href="/login" class="btn-primary">Zum Login</a>
-    </div>
-    {{else}}
-    <div class="flash-error mb-6">
-      <p>{{.Error}}</p>
-    </div>
-
-    <div class="text-center mt-6">
-      <a href="/register" class="btn-secondary">Noch mal registrieren</a>
-    </div>
-    {{end}}
+<div class="narrow">{{template "error" .}}
+<div class="box">
+  <h1>{{if .Done}}Konto aktiviert{{else}}E-Mail bestätigen{{end}}</h1>
+  <div class="in">
+    {{if .Done}}<p>Du bist eingeschrieben.</p><p><a class="btn" href="/login">Anmelden</a></p>
+    {{else if .Error}}<p>Melde dich an, dann kannst du einen neuen Link anfordern.</p><p><a class="btn plain" href="/login">Zur Anmeldung</a></p>
+    {{else}}<p>Ein Klick noch, dann ist dein Konto aktiv.</p>
+    <form method="post" action="/verify">{{template "csrf" .CSRFToken}}<input type="hidden" name="token" value="{{.Token}}"><button class="btn">Konto aktivieren</button></form>{{end}}
   </div>
-</div>
+</div></div>
 {{end}}

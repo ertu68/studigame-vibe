@@ -36,11 +36,7 @@ func GetAllShopItems(db *sql.DB) (items []ShopItem, retErr error) {
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			retErr = errors.Join(retErr, fmt.Errorf("close shop items: %w", err))
-		}
-	}()
+	defer closeRows(rows, &retErr)
 
 	for rows.Next() {
 		var item ShopItem
@@ -64,11 +60,7 @@ func GetCharacterItems(db *sql.DB, characterID int64) (items []CharacterItem, re
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			retErr = errors.Join(retErr, fmt.Errorf("close character items: %w", err))
-		}
-	}()
+	defer closeRows(rows, &retErr)
 
 	for rows.Next() {
 		var item CharacterItem
@@ -102,11 +94,7 @@ func PurchaseItem(db *sql.DB, char Character, itemID int) (retChar Character, re
 	if err != nil {
 		return char, err
 	}
-	defer func() {
-		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
-			retErr = errors.Join(retErr, fmt.Errorf("rollback shop purchase: %w", err))
-		}
-	}()
+	defer rollback(tx, &retErr)
 
 	// Quantity is checked inside the transaction so a double click cannot
 	// exceed max_quantity.

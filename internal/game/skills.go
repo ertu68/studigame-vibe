@@ -9,22 +9,22 @@ import "math"
 var SkillCatalog = []Skill{
 	{
 		Slug:        "geschicklichkeit",
-		Name:        "Lerneffizienz",
-		Description: "Mehr Leergut pro Schicht.",
+		Name:        "Pfandblick",
+		Description: "5 % mehr Leergut je Stufe.",
 		BaseCost:    1000,
 		MaxLevel:    20,
 	},
 	{
 		Slug:        "auftreten",
 		Name:        "Auftreten",
-		Description: "Bessere Bezahlung im Werkstudenten-Job.",
+		Description: "5 % mehr Lohn je Stufe.",
 		BaseCost:    1000,
 		MaxLevel:    20,
 	},
 	{
 		Slug:        "konzentration",
 		Name:        "Konzentration",
-		Description: "Schnellere Weiterbildungen.",
+		Description: "Mehr ECTS beim Lernen, kürzere Weiterbildungen.",
 		BaseCost:    1200,
 		MaxLevel:    10,
 	},
@@ -98,7 +98,7 @@ func SkillTrainingDuration(skill string, konzentrationLevel int, subject string)
 	return int(float64(base) * konz * SubjectSkillDurationFactor(subject))
 }
 
-// CollectSkillFactor is how much a character's Lerneffizienz raises the
+// CollectSkillFactor is how much a character's Pfandblick raises the
 // collect yield: +5 % per level.
 func CollectSkillFactor(goodGrasLevel int) float64 {
 	return 1 + 0.05*float64(goodGrasLevel)

@@ -2,146 +2,82 @@ package handlers
 
 import (
 	"errors"
-	"log/slog"
+	"fmt"
 	"net/http"
 	"strconv"
 
 	"studigame/internal/web"
 )
 
-// Shop shows the shop interface with all available items.
-func (d *Deps) Shop(u *user, w http.ResponseWriter, r *http.Request) {
-	char, err := AnyCharacterForUser(d.DB, u.ID)
-	if errors.Is(err, ErrCharacterNotFound) {
-		http.Redirect(w, r, "/character/new", http.StatusSeeOther)
-		return
-	}
-	if err != nil {
-		slog.Error("Failed to load character", "error", err, "userID", u.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-
-	// Get all shop items
-	items, err := GetAllShopItems(d.DB)
-	if err != nil {
-		slog.Error("Failed to load shop items", "error", err)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-
-	// Get character's owned items
-	characterItems, err := GetCharacterItems(d.DB, char.ID)
-	if err != nil {
-		slog.Error("Failed to load character items", "error", err, "characterID", char.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-
-	// Create a map of owned items for easy lookup
-	ownedItems := make(map[int]CharacterItem)
-	for _, item := range characterItems {
-		ownedItems[item.ItemID] = item
-	}
-
-	// Calculate effects from owned items
-	passiveIncome, containerBonus, moodBonus, err := GetShopItemEffects(d.DB, char.ID)
-	if err != nil {
-		slog.Error("Failed to calculate shop item effects", "error", err, "characterID", char.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-
-	// Group items by category for display
-	equipmentItems := make([]ShopItem, 0)
-	instrumentItems := make([]ShopItem, 0)
-	housingItems := make([]ShopItem, 0)
-
-	for _, item := range items {
-		switch item.Category {
-		case "equipment":
-			equipmentItems = append(equipmentItems, item)
-		case "instrument":
-			instrumentItems = append(instrumentItems, item)
-		case "housing":
-			housingItems = append(housingItems, item)
-		}
-	}
-
-	// Format the values for display
-	formattedPassiveIncome := web.FormatCents(passiveIncome)
-	formattedContainerBonus := web.FormatCents(containerBonus)
-
-	data := d.baseData(w, r)
-	d.addCharacterStatus(data, char)
-	data["Character"] = char
-	data["Money"] = web.FormatCents(char.MoneyCents)
-	data["ShopItems"] = items
-	data["OwnedItems"] = ownedItems
-	data["PassiveIncome"] = formattedPassiveIncome
-	data["ContainerBonus"] = formattedContainerBonus
-	data["MoodBonus"] = moodBonus
-	data["Error"] = r.URL.Query().Get("error")
-
-	slog.Info("Shop data",
-		"characterID", char.ID,
-		"money", char.MoneyCents,
-		"totalItems", len(items),
-		"equipmentItems", len(equipmentItems),
-		"instrumentItems", len(instrumentItems),
-		"housingItems", len(housingItems),
-		"ownedItems", len(ownedItems),
-		"passiveIncome", passiveIncome,
-		"containerBonus", containerBonus,
-		"moodBonus", moodBonus,
-		"csrfToken", data["CSRFToken"])
-
-	data["EquipmentItems"] = equipmentItems
-	data["InstrumentItems"] = instrumentItems
-	data["HousingItems"] = housingItems
-
-	web.Render(w, "shop.html", data)
+// ShopSection is one table in the shop.
+type ShopSection struct {
+	Title string
+	Items []ShopRow
 }
 
-// Purchase handles the purchase of an item from the shop.
-func (d *Deps) Purchase(u *user, w http.ResponseWriter, r *http.Request) {
-	char, err := AnyCharacterForUser(d.DB, u.ID)
-	if errors.Is(err, ErrCharacterNotFound) {
-		http.Redirect(w, r, "/character/new", http.StatusSeeOther)
-		return
-	}
-	if err != nil {
-		slog.Error("Failed to load character", "error", err, "userID", u.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
+// ShopRow is an item with what it does and whether the player has it.
+type ShopRow struct {
+	ShopItem
+	Effect string
+	Owned  bool
+}
 
-	// Get item ID from form
-	itemID, err := strconv.Atoi(r.FormValue("item_id"))
-	if err != nil {
-		http.Redirect(w, r, "/shop?error=Ungültige+Artikel-ID", http.StatusSeeOther)
-		return
+// effectText says in plain words what an item does.
+func effectText(i ShopItem) string {
+	switch i.EffectType {
+	case "passive_income":
+		return web.FormatCents(i.EffectValue) + " pro Stunde"
+	case "container_bonus":
+		return "Behälter fasst " + web.FormatCents(i.EffectValue) + " mehr"
+	case "mood_bonus":
+		return fmt.Sprintf("Schichten kosten %d %% weniger Laune", i.EffectValue)
+	case "study_bonus":
+		return fmt.Sprintf("%d %% mehr ECTS", i.EffectValue)
+	default:
+		return ""
 	}
+}
 
-	// Attempt to purchase the item
-	updatedChar, err := PurchaseItem(d.DB, char, itemID)
-	if err != nil {
-		var errorMsg string
-		switch {
-		case errors.Is(err, ErrNotEnoughMoney):
-			errorMsg = "Nicht genug Geld für diesen Artikel"
-		case errors.Is(err, ErrItemNotFound):
-			errorMsg = "Artikel nicht gefunden"
-		case errors.Is(err, ErrCannotPurchase):
-			errorMsg = err.Error()
-		default:
-			slog.Error("Failed to purchase item", "error", err, "characterID", char.ID, "itemID", itemID)
-			errorMsg = "Interner Fehler beim Kauf"
+// Shop lists everything there is to buy.
+func (d *Deps) Shop(char Character, w http.ResponseWriter, r *http.Request) {
+	d.render(w, r, char, "shop.html", func(data map[string]any) error {
+		items, err := GetAllShopItems(d.DB)
+		if err != nil {
+			return err
 		}
-		http.Redirect(w, r, "/shop?error="+errorMsg, http.StatusSeeOther)
-		return
-	}
+		mine, err := GetCharacterItems(d.DB, char.ID)
+		if err != nil {
+			return err
+		}
+		owned := make(map[int]int, len(mine))
+		for _, i := range mine {
+			owned[i.ItemID] = i.Quantity
+		}
+		sections := []ShopSection{{Title: "Ausrüstung"}, {Title: "Instrumente"}, {Title: "Wohnen"}}
+		index := map[string]int{"equipment": 0, "instrument": 1, "housing": 2}
+		for _, i := range items {
+			s := &sections[index[i.Category]]
+			s.Items = append(s.Items, ShopRow{i, effectText(i), owned[i.ID] >= i.MaxQuantity})
+		}
+		data["Sections"] = sections
+		return nil
+	})
+}
 
-	slog.Info("Item purchased", "characterID", updatedChar.ID, "itemID", itemID)
-	http.Redirect(w, r, "/shop", http.StatusSeeOther)
+// Purchase buys one item.
+func (d *Deps) Purchase(char Character, w http.ResponseWriter, r *http.Request) {
+	itemID, _ := strconv.Atoi(r.FormValue("item_id")) // 0 is no item
+	_, err := PurchaseItem(d.DB, char, itemID)
+	switch {
+	case errors.Is(err, ErrNotEnoughMoney):
+		d.back(w, r, char, "/shop", "Dafür reicht das Geld nicht.")
+	case errors.Is(err, ErrItemNotFound):
+		d.back(w, r, char, "/shop", "Das führen wir nicht.")
+	case errors.Is(err, ErrCannotPurchase):
+		d.back(w, r, char, "/shop", "Das hast du schon.")
+	case err != nil:
+		d.fail(w, r, err)
+	default:
+		d.back(w, r, char, "/shop", "Gekauft. Umtausch ausgeschlossen.")
+	}
 }

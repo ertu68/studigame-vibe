@@ -1,0 +1,29 @@
+{{define "title"}}Hilfe{{end}}
+{{define "content"}}
+<div class="box"><h1>So funktioniert Studigame</h1><div class="in text">
+  <h2>Worum es geht</h2>
+  <p>180 ECTS sammeln, sechs Semester bestehen, die Abschlussarbeit ({{cents .Thesis}}) abgeben. Danach fängt das nächste Studium an, mit Titel und {{.DegreeBonus}} % mehr Ertrag auf alles. Bachelor, Master, Doktor, Professur.</p>
+  <h2>Zeit</h2>
+  <p>Arbeiten und Lernen dauern 15 Minuten bis 8 Stunden echte Zeit. Es geht immer nur eins davon. Weiterbildungen laufen nebenher.</p>
+  <h2>Laune</h2>
+  <p>Eine Stunde Schicht kostet 5 % Laune, eine Stunde Pause bringt 5 % zurück. Bei 0 % Laune kommen noch 60 % des Ertrags heraus.</p>
+  <h2>Geld verdienen</h2>
+  <ul>
+    <li><b>Leergut:</b> Kurze Runden bringen pro Stunde am meisten. Der Pfandkurs hängt vom Wochentag ab, am Wochenende ist er am höchsten. Ein größerer Behälter hilft beim Tragen.</li>
+    <li><b>Job:</b> {{cents .JobRate}} die Stunde, plus {{cents .JobRaise}} je bestandenem Semester. Jede Länge ist gleich gut.</li>
+    <li><b>Nebenverdienst:</b> Bringt am meisten, fliegt aber in {{.CatchPercent}} % der Fälle auf.</li>
+    <li><b>BAföG:</b> {{cents .Bafog}} alle 6 Stunden. Höchstens 24 Stunden laufen auf.</li>
+  </ul>
+  <h2>Geld-Behälter</h2>
+  <p>Was nicht hineinpasst, geht in den Spendentopf der Stadt. Vor langen Schichten also Geld ausgeben oder aufrüsten. Der Topf ist Spielgeld.</p>
+  <h2>Studienfächer</h2>
+  <ul>{{range $name, $perk := .Perks}}<li><b>{{$name}}:</b> {{$perk}}</li>{{end}}</ul>
+  <h2>WG</h2>
+  <p>Bis zu {{.WGMembers}} Leute teilen sich eine Kasse und kaufen davon Ausstattung, die allen hilft. Geld kommt aus der Kasse nicht zurück.</p>
+  <h2>Notenkonkurrenz</h2>
+  <p>Im Profil anderer Leute kannst du Noten vergleichen. Wer verliert, zahlt {{.DuelStake}} % seines Bargelds, höchstens {{cents .DuelMax}}. Erstsemester sind geschützt, dieselben zwei Leute können nur alle 24 Stunden, und wer herausgefordert wurde, hat 8 Stunden Ruhe.</p>
+  <h2>Benehmen</h2>
+  <p>Ein Konto pro Person. Keine Beleidigungen, keine Drohungen, keine Hetze, keine Werbung, keine Daten anderer Leute. Nachrichten und Profile kannst du melden. Wer sich nicht daran hält, wird gesperrt.</p>
+  <p><a class="btn" href="/">{{if .LoggedIn}}Zurück zum Spiel{{else}}Zur Startseite{{end}}</a></p>
+</div></div>
+{{end}}

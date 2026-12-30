@@ -1,31 +1,22 @@
-#!/bin/bash
-
-# Simple backup script for studigame SQLite database
-# This script should be run via cron (e.g., nightly)
-
+#!/usr/bin/env bash
+# Nightly backup of the running Docker deployment, meant for cron:
+#   15 4 * * * /opt/studigame/scripts/backup.sh
+# The database runs in WAL mode, so a plain cp would miss recent data. The
+# server writes a consistent copy itself.
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
-# Configuration
-BACKUP_DIR="${BACKUP_DIR:-./backups}"
-DB_PATH="${DB_PATH:-./studigame.db}"
-DATE=$(date +%Y%m%d_%H%M%S)
-BACKUP_NAME="studigame_${DATE}.backup"
+backup_dir="${BACKUP_DIR:-./backups}"
+keep_days="${KEEP_DAYS:-14}"
+target="$backup_dir/studigame_$(date +%Y%m%d_%H%M%S).db"
 
-# Create backup directory if it doesn't exist
-mkdir -p "$BACKUP_DIR"
-
-# Create backup
-if [ -f "$DB_PATH" ]; then
-	echo "Creating backup: $BACKUP_DIR/$BACKUP_NAME"
-	cp "$DB_PATH" "$BACKUP_DIR/$BACKUP_NAME"
-	echo "Backup completed successfully"
-else
-	echo "Error: Database file not found at $DB_PATH"
-	exit 1
-fi
-
-# Cleanup old backups (keep last 30)
-echo "Cleaning up old backups (keeping last 30)"
-ls -t "$BACKUP_DIR"/studigame_*.backup | tail -n +31 | xargs -r rm
-
-echo "Backup script completed"
+umask 077 # the copy holds mail addresses and password hashes
+mkdir -p "$backup_dir"
+chmod 700 "$backup_dir"
+docker compose exec -T app rm -f /data/backup.tmp
+docker compose exec -T app ./server backup /data/backup.tmp
+docker compose cp app:/data/backup.tmp "$target"
+chmod 600 "$target" # cp keeps the mode from inside the container
+docker compose exec -T app rm -f /data/backup.tmp
+find "$backup_dir" -name 'studigame_*.db' -mtime "+$keep_days" -delete
+echo "Backup written: $target"

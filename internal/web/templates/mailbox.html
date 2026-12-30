@@ -1,0 +1,8 @@
+{{define "title"}}Post{{end}}
+{{define "content"}}
+<div class="box">
+  <h1>Post</h1>
+  {{if .Conversations}}<ul class="log">{{range .Conversations}}<li {{if .Unread}}class="mine"{{end}}><time>{{.At}}</time><b><a href="/post/{{.PartnerID}}">{{.Partner}}</a></b>{{if .Unread}} <span class="mark">{{.Unread}} neu</span>{{end}}<p class="small soft">{{.Body}}</p></li>{{end}}</ul>
+  {{else}}<div class="in"><p>Der Briefkasten ist leer. Leute findest du im <a href="/highscore">Highscore</a>.</p></div>{{end}}
+</div>
+{{end}}

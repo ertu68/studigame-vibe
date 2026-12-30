@@ -2,8 +2,6 @@ package handlers
 
 import (
 	"database/sql"
-	"errors"
-	"log/slog"
 	"time"
 
 	"studigame/internal/game"
@@ -28,7 +26,7 @@ func parseNextAt(s sql.NullString) *time.Time {
 // container, overflowing to charity like any other income. It returns nil when
 // nothing is due (disabled or not yet reached a payout). Booking, ledger and
 // the payout pointer move in one transaction so a reload cannot double-pay.
-func CollectBafog(db *sql.DB, char Character, now time.Time) (*ActionSummary, error) {
+func CollectBafog(db *sql.DB, char Character, now time.Time) (retSummary *ActionSummary, retErr error) {
 	if char.BafogNextAt == nil {
 		return nil, nil
 	}
@@ -44,68 +42,34 @@ func CollectBafog(db *sql.DB, char Character, now time.Time) (*ActionSummary, er
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
-			slog.Error("Failed to roll back BAföG transaction", "error", err, "characterID", char.ID)
-		}
-	}()
+	defer rollback(tx, &retErr)
 
-	capacity, err := capacityOf(tx, char)
-	if err != nil {
-		return nil, err
-	}
-	kept, donated := game.SplitAtCapacity(char.MoneyCents, payout, capacity)
-	balance := char.MoneyCents + kept
-
-	// Guard against double-payout: only settle if the payout pointer is still
-	// where the caller read it. A concurrent request that already settled will
-	// update zero rows (bafog_next_at has moved), so the rollback below returns
-	// nil and no money is booked twice. The unconditional UPDATE would otherwise
-	// let two overlapping requests both pay one due period.
+	// Moving the pointer is the claim: if a concurrent request settled first
+	// (or BAföG was cancelled), it no longer matches and nothing is booked. The
+	// money itself goes through bookIncome, which reads the live balance.
 	res, err := tx.Exec(
-		`UPDATE characters SET money_cents = ?, bafog_next_at = ? WHERE id = ? AND bafog_next_at = ?`,
-		balance, nextAt.UTC().Format(time.RFC3339Nano), char.ID, char.BafogNextAt.UTC().Format(time.RFC3339Nano),
+		`UPDATE characters SET bafog_next_at = ? WHERE id = ? AND bafog_next_at = ?`,
+		nextAt.UTC().Format(time.RFC3339Nano), char.ID, char.BafogNextAt.UTC().Format(time.RFC3339Nano),
 	)
 	if err != nil {
 		return nil, err
 	}
-	affected, err := res.RowsAffected()
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return nil, err
+	}
+	donated, err := bookIncome(tx, char, payout, "bafog", nil)
 	if err != nil {
 		return nil, err
 	}
-	if affected == 0 {
-		// Someone else settled the due periods first (or BAföG was cancelled
-		// mid-flight); nothing to book here.
-		return nil, nil
-	}
-
-	if kept > 0 {
-		if _, err := tx.Exec(
-			`INSERT INTO ledger (character_id, delta_cents, balance_after, reason)
-			 VALUES (?, ?, ?, 'bafog')`,
-			char.ID, kept, balance,
-		); err != nil {
-			return nil, err
-		}
-	}
-
-	if donated > 0 {
-		if _, err := tx.Exec(
-			`UPDATE charity_pool SET cents = cents + ? WHERE edition_id = ?`,
-			donated, char.EditionID,
-		); err != nil {
-			return nil, err
-		}
+	detail := web.FormatCents(payout) + " überwiesen." + overflowText(donated)
+	if err := addEvent(tx, char.ID, "BAföG eingegangen", detail, now); err != nil {
+		return nil, err
 	}
 
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 
-	detail := web.FormatCents(payout) + " beantragt"
-	if donated > 0 {
-		detail += ", Behälter voll, Rest gespendet"
-	}
 	return &ActionSummary{
 		Title:       "BAföG eingegangen",
 		Detail:      detail,

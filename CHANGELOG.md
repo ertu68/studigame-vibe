@@ -10,6 +10,16 @@ Bis zum ersten öffentlichen Launch steht alles unter `[Unreleased]`.
 ## [Unreleased]
 
 ### Geändert
+
+- **Neues Aussehen**: Browsergame von 2007 statt App-Look, mit Kästen, Tabellen, Pixel-Campus im Kopf, gezeichneten Avataren und einem Geld-Behälter, der sich sichtbar füllt.
+- **ECTS lohnen sich**: Jedes bestandene Semester (30 ECTS) erhöht den Stundenlohn und den Nebenverdienst. Lernen bringt 1 statt 0,25 ECTS pro Stunde, dazu entscheidet eine Note über die Punkte.
+- **Balancing**: Kurze Leergut-Runden bringen mehr pro Stunde als lange, der Pfandkurs hängt vom Wochentag ab, der Job startet bei 9 €.
+- **Studienfächer** haben jeweils einen klaren Vorteil, der bei der Auswahl dabeisteht. BWL hatte vorher keinen.
+- **Schichten starten mit einem Klick** auf die Länge, der erwartete Ertrag steht auf dem Knopf.
+- **Skill „Lerneffizienz“ heißt Pfandblick**, weil er mehr Leergut bringt und nichts mit Lernen zu tun hat.
+- **Bestätigungslink** führt auf eine Seite mit Knopf, damit Mail-Vorschauen den Link nicht verbrauchen.
+- **Produktivstart** bricht ab, wenn SMTP, Domain oder Betreiberdaten fehlen.
+- **Go 1.27.5** und aktuelle Abhängigkeiten, ohne bekannte Schwachstellen.
 - **Makefile-Prüfungen**: `make fmt-check` bricht jetzt mit einer Dateiliste ab,
   wenn Go-Dateien nicht formatiert sind; `make` zeigt standardmäßig die verfügbaren Ziele.
   Lint und Schwachstellenprüfung verwenden versionierte Go-Tools aus `go.mod`.
@@ -26,6 +36,19 @@ Bis zum ersten öffentlichen Launch steht alles unter `[Unreleased]`.
 
 ### Behoben
 
+- **BAföG** überschreibt keine gleichzeitig eingegangenen Beträge mehr.
+- **Backup** kopiert die laufende Datenbank vollständig; vorher war die Kopie unbrauchbar.
+- **Neustart** des Servers dauert keine Minute mehr, das Beenden blieb vorher meist hängen.
+- **Docker-Start** mit der Beispiel-Konfiguration liefert die Seite statt „502“.
+- **Abschluss** nimmt kein Geld mehr über eine abgebrochene Weiterbildung ins neue Studium mit.
+- **Notenkonkurrenz** rechnet Erholung und fertige Schichten beider Seiten vorher ab.
+- **Spendentopf**: Überlauf aus Nebeneinkünften und Notenkonkurrenz steht jetzt im Protokoll.
+- **WG**: Einzahlen, Ausbauen und Zettel prüfen, ob man noch dort wohnt. „Zimmer gesucht“ zeigt nur WGs mit freiem Zimmer.
+- **Sperren** beendet das Mietverhältnis und blendet Nachrichten der gesperrten Person aus.
+- **Wartungsbefehle** neben dem laufenden Server scheitern nicht mehr an einer gesperrten Datenbank.
+- **Passwort-Reset** verschickt höchstens eine Mail pro Minute; alte Links verfallen mit jeder Passwortänderung.
+- **Mailversand** hat eine Zeitgrenze, unterstützt Port 465 und kodiert Umlaute korrekt.
+
 - **CI-Linting**: Rückgabefehler werden behandelt; statische Inline-Icons maskieren CSS-Klassen jetzt für HTML.
 - **Login verrät keine Konten mehr**: unbekannte E-Mail, falsches Passwort und unbestätigtes Konto sehen gleich aus und brauchen gleich lang. „Unbestätigt“ erfährt nur, wer das richtige Passwort kennt.
 - **Bestätigungsmail erneut senden** (Login und Registrierungsseite, höchstens eine pro Minute).
@@ -40,7 +63,25 @@ Bis zum ersten öffentlichen Launch steht alles unter `[Unreleased]`.
 - **Shop-Tests korrigiert**: Konflikte mit bestehenden Datenbankmigrationen behoben, um UNIQUE-Constraint-Verletzungen zu vermeiden
 - **Migrationsskripte angepasst**: Goose-spezifische Kommentare entfernt, um Kompatibilität mit dem bestehenden Migrationssystem sicherzustellen
 
+### Entfernt
+
+- **Warteliste**: Die Registrierung ist offen, die Tabelle wird gelöscht.
+- **htmx, Alpine.js und Tailwind**: Es reichen eine CSS-Datei und zwei kleine Skripte.
+
 ### Hinzugefügt
+
+- **Abschluss**: Mit 180 ECTS und 250 € gibt es Titel und dauerhaft 10 % mehr Ertrag, danach beginnt ein neues Studium.
+- **Highscore** für Studium, WGs und Spenden, dazu Profile aller Spieler.
+- **WGs** für bis zu sechs Leute mit gemeinsamer Kasse, drei Ausbauten und Zetteln am Kühlschrank.
+- **Notenkonkurrenz**: Noten vergleichen, wer verliert, zahlt 10 % des Bargelds, höchstens 50 €. Erstsemester sind geschützt.
+- **Nachrichten** zwischen Spielern, mit Ablehnen und Melden.
+- **Übersicht „Was los war“**, Laufzettel für den Einstieg, Kontoauszug und Hilfeseite.
+- **Schicht abbrechen**, ohne Ergebnis.
+- **Sechs neue Dinge im Shop**, zwei davon helfen beim Lernen.
+- **Konto-Seite**: Passwort ändern und Account löschen.
+- **Impressum und Datenschutzerklärung** als Entwurf, gefüllt aus der Konfiguration.
+- **Einladungscode** für eine geschlossene Beta.
+- **Wartungsbefehle** für Backup, Meldungen und Sperren.
 
 - **CI-Linting**: Go-Code wird zusätzlich mit `golangci-lint` und den Lintern `errcheck`, `gosec` und `staticcheck` geprüft.
 - **ECTS-Stand** auf Dashboard und Klausur-Seite.

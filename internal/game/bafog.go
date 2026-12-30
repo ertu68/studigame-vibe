@@ -6,7 +6,7 @@ import "time"
 // container every BafogPeriod. It costs no mood and needs no shift — it just
 // arrives, unlike collecting or the job. The amount is the single tuning knob.
 const (
-	BafogPayoutCents = 2000 // 20,00 € per period (≈3,33 €/h, below the 8 €/h job)
+	BafogPayoutCents = 2000 // 20,00 € per period (≈3,33 €/h, below the 9 €/h job)
 	MaxBafogPeriods  = 4    // clamp so an abandoned account cannot bank a windfall
 )
 

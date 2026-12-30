@@ -1,144 +1,110 @@
 package handlers
 
 import (
-	"database/sql"
 	"errors"
-	"log/slog"
 	"net/http"
-	"time"
 
 	"studigame/internal/game"
-	"studigame/internal/web"
 )
 
-func (d *Deps) Dashboard(u *user, w http.ResponseWriter, r *http.Request) {
-	char, err := AnyCharacterForUser(d.DB, u.ID)
-	if errors.Is(err, ErrCharacterNotFound) {
-		http.Redirect(w, r, "/character/new", http.StatusSeeOther)
-		return
-	}
-	if err != nil {
-		slog.Error("Failed to load character", "error", err, "userID", u.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-
-	// Settle passive income the moment it is due, so the toggle stays honest.
-	bafog, char, err := d.collectBafog(char)
-	if err != nil {
-		slog.Error("Failed to collect BAföG", "error", err, "characterID", char.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-
-	rest, char, err := d.settleRest(char)
-	if err != nil {
-		slog.Error("Failed to settle rest", "error", err, "characterID", char.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-	if bafog == nil {
-		bafog = rest
-	}
-
-	data := d.baseData(w, r)
-	d.addCharacterStatus(data, char)
-	data["Character"] = char
-	addUpgradeData(data, char)
-	addSkillOverview(data, d.DB, char)
-	data["BafogEnabled"] = char.BafogNextAt != nil
-	data["BafogPayoutText"] = web.FormatCents(game.BafogPayoutCents)
-	data["BafogSummary"] = bafog
-	addCoffeeData(data, char, d.now())
-	web.Render(w, "dashboard.html", data)
+// Step is one line of the freshman checklist.
+type Step struct {
+	Text string
+	Path string
+	Done bool
 }
 
-// ContainerUpgrade buys the next container tier and returns to the dashboard.
-func (d *Deps) ContainerUpgrade(u *user, w http.ResponseWriter, r *http.Request) {
-	char, err := AnyCharacterForUser(d.DB, u.ID)
-	if errors.Is(err, ErrCharacterNotFound) {
-		http.Redirect(w, r, "/character/new", http.StatusSeeOther)
-		return
+// firstSteps derives the checklist from the state, nothing is stored for it.
+// It disappears once everything is done.
+func (d *Deps) firstSteps(char Character) ([]Step, error) {
+	var worked, trained bool
+	if err := d.DB.QueryRow(
+		`SELECT EXISTS(SELECT 1 FROM actions WHERE character_id = ?1 AND resolved_at IS NOT NULL AND kind <> 'klausur'),
+		        EXISTS(SELECT 1 FROM skills WHERE character_id = ?1) OR EXISTS(SELECT 1 FROM skill_trainings WHERE character_id = ?1)`,
+		char.ID).Scan(&worked, &trained); err != nil {
+		return nil, err
 	}
-	if err != nil {
-		slog.Error("Failed to load character", "error", err, "userID", u.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
+	steps := []Step{
+		{"BAföG beantragen, das kostet nichts", "/dashboard#bafoeg", char.BafogNextAt != nil},
+		{"Eine Schicht Leergut sammeln", "/actions", worked},
+		{"Größeren Geld-Behälter kaufen, sonst läuft er über", "/dashboard#behaelter", char.ContainerLevel > 0},
+		{"Zum ersten Mal lernen", "/klausur", char.ECTSCents > 0},
+		{"Eine Weiterbildung anfangen", "/skills", trained},
+		{"In eine WG ziehen", "/wg", char.WGID != 0},
 	}
+	for _, s := range steps {
+		if !s.Done && char.Degrees == 0 {
+			return steps, nil
+		}
+	}
+	return nil, nil
+}
 
+// Dashboard is the overview: progress, next steps, container, BAföG, log.
+func (d *Deps) Dashboard(char Character, w http.ResponseWriter, r *http.Request) {
+	d.render(w, r, char, "dashboard.html", func(data map[string]any) error {
+		steps, err := d.firstSteps(char)
+		if err != nil {
+			return err
+		}
+		events, err := RecentEvents(d.DB, char.ID, 12)
+		if err != nil {
+			return err
+		}
+		rank, err := StudyRank(d.DB, char)
+		if err != nil {
+			return err
+		}
+		pool, err := CharityPool(d.DB, char.EditionID)
+		if err != nil {
+			return err
+		}
+		data["Steps"] = steps
+		data["Events"] = events
+		data["Rank"] = rank
+		data["Pool"] = pool
+		data["BafogPayout"] = game.BafogPayoutCents
+		if char.BafogNextAt != nil {
+			data["BafogAt"] = formatClock(char.BafogNextAt.Add(game.BafogPeriod))
+		}
+		if char.ContainerLevel < game.MaxContainerLevel {
+			data["UpgradeName"] = game.ContainerLevelName(char.ContainerLevel + 1)
+			data["UpgradeCapacity"] = game.SubjectCapacity(char.SubjectName, game.ContainerCapacity(char.ContainerLevel+1))
+			data["UpgradeCost"] = game.UpgradeCostCents(char.ContainerLevel, game.ContainerUpgradeBaseCents)
+		}
+		return nil
+	})
+}
+
+// Statement lists the latest bookings.
+func (d *Deps) Statement(char Character, w http.ResponseWriter, r *http.Request) {
+	d.render(w, r, char, "statement.html", func(data map[string]any) error {
+		rows, err := Ledger(d.DB, char.ID, 50)
+		data["Ledger"] = rows
+		return err
+	})
+}
+
+// ContainerUpgrade buys the next container tier.
+func (d *Deps) ContainerUpgrade(char Character, w http.ResponseWriter, r *http.Request) {
 	refreshed, err := UpgradeContainer(d.DB, char)
-	if errors.Is(err, ErrNotEnoughMoney) || errors.Is(err, ErrContainerMax) {
-		// The button is hidden/disabled for these cases; a stray POST is safe
-		// because UpgradeContainer refuses to charge before checking.
-		http.Redirect(w, r, "/dashboard", http.StatusSeeOther)
+	switch {
+	case errors.Is(err, ErrNotEnoughMoney):
+		d.back(w, r, char, "/dashboard", "Dafür reicht das Geld nicht.")
+	case errors.Is(err, ErrContainerMax):
+		d.back(w, r, char, "/dashboard", "Größer wird es nicht.")
+	case err != nil:
+		d.fail(w, r, err)
+	default:
+		d.back(w, r, char, "/dashboard", "Neu: "+game.ContainerLevelName(refreshed.ContainerLevel)+". Da passt mehr rein.")
+	}
+}
+
+// Bafog applies for BAföG ("enabled=1") or cancels it.
+func (d *Deps) Bafog(char Character, w http.ResponseWriter, r *http.Request) {
+	if _, err := SetBafog(d.DB, char, r.FormValue("enabled") == "1", d.now()); err != nil {
+		d.fail(w, r, err)
 		return
 	}
-	if err != nil {
-		slog.Error("Container upgrade failed", "error", err, "characterID", char.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-
-	slog.Info("Container upgraded", "characterID", char.ID, "level", refreshed.ContainerLevel)
-	http.Redirect(w, r, "/dashboard", http.StatusSeeOther)
-}
-
-// addUpgradeData fills the container upgrade card on the dashboard.
-func addUpgradeData(data map[string]any, char Character) {
-	level := char.ContainerLevel
-	data["UpgradeCurrent"] = game.ContainerLevelName(level)
-	data["UpgradeAtMax"] = level >= game.MaxContainerLevel
-	data["UpgradeNext"] = game.ContainerLevelName(level + 1)
-	if level >= game.MaxContainerLevel {
-		data["UpgradeCost"] = ""
-		data["UpgradeAffordable"] = false
-		return
-	}
-	cost := game.UpgradeCostCents(level, game.ContainerUpgradeBaseCents)
-	data["UpgradeCost"] = web.FormatCents(cost)
-	data["UpgradeAffordable"] = char.MoneyCents >= cost
-}
-
-// SkillOverviewItem is one skill's level for the dashboard "Dein Stand" card.
-type SkillOverviewItem struct {
-	Name     string
-	Level    int
-	MaxLevel int
-}
-
-// addSkillOverview fills the current skill levels shown in the "Dein Stand" card.
-func addSkillOverview(data map[string]any, db *sql.DB, char Character) {
-	levels, err := SkillLevels(db, char.ID)
-	if err != nil {
-		// Skills are cosmetic on the dashboard; a failure must not break it.
-		data["SkillOverview"] = nil
-		return
-	}
-	items := make([]SkillOverviewItem, 0, len(game.SkillCatalog))
-	for _, s := range game.SkillCatalog {
-		items = append(items, SkillOverviewItem{
-			Name:     s.Name,
-			Level:    levels[s.Slug],
-			MaxLevel: s.MaxLevel,
-		})
-	}
-	data["SkillOverview"] = items
-}
-
-// addCoffeeData fills the Campus-Kiosk card on the dashboard.
-func addCoffeeData(data map[string]any, char Character, now time.Time) {
-	data["CoffeeCost"] = web.FormatCents(game.CoffeeCostCents)
-	data["CoffeeActive"] = CoffeeBoostActive(char, now)
-	data["CoffeeAffordable"] = char.MoneyCents >= game.CoffeeCostCents
-}
-
-// fillPercent is the container fill level for the status bar, capped at 100.
-func fillPercent(cents, capacity int) int {
-	if capacity <= 0 {
-		return 0
-	}
-	if cents >= capacity {
-		return 100
-	}
-	return cents * 100 / capacity
+	d.back(w, r, char, "/dashboard", "")
 }

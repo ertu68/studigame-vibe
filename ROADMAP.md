@@ -7,7 +7,30 @@ Legende: 🙋 = manuelle Aufgabe (nicht per Code lösbar) · 🚧 = blockiert et
 
 ---
 
-## Jetzt
+## Bis zur Beta
+
+Der Code ist fertig, es fehlen nur Aufgaben außerhalb des Repos. Reihenfolge:
+
+- [ ] 🙋 Domain registrieren 🚧
+- [ ] 🙋 VPS bestellen, DNS setzen 🚧
+- [ ] 🙋 Mailversand-Anbieter wählen, SPF, DKIM und DMARC setzen 🚧
+- [ ] 🙋 Auftragsverarbeitung (AVV) mit Hoster und Mailanbieter abschließen
+- [ ] 🙋 `.env` befüllen, `INVITE_CODE` für die geschlossene Beta setzen 🚧
+- [ ] 🙋 Texte von `/impressum` und `/datenschutz` prüfen (Entwurf) 🚧
+- [ ] 🙋 `scripts/backup.sh` per Cron, Kopie außer Haus, Restore einmal testen
+- [ ] 🙋 Moderationsregeln auf `/hilfe` („Benehmen“) absegnen
+- [ ] 🙋 Eine Woche selbst spielen und das Balancing bewerten
+
+## Nach der Beta, wenn jemand danach fragt
+
+- [ ] Benachrichtigung per Mail, wenn eine lange Schicht vorbei ist (opt-in)
+- [ ] Referral-Link mit Klick-Deduplizierung
+- [ ] Stipendium als Belohnung für gute Noten
+- [ ] Freundesliste
+
+---
+
+## Fundament (erledigt)
 
 Kleine Fixes und das Fundament, das später teuer nachzurüsten wäre.
 
@@ -25,18 +48,13 @@ Kleine Fixes und das Fundament, das später teuer nachzurüsten wäre.
 - [x] Backup-Skript für die SQLite-Datei
 - [x] Name entschieden: Spiel = Studigame, Uni-Stadt = Studistadt, Studienfächer
   = Informatik/BWL/Jura/Geisteswissenschaften
-- [ ] 🙋 Domain registrieren 🚧 blockiert alles Öffentliche – erledigt der
-  Entwickler später beim Deploy
-- [ ] 🙋 VPS bestellen, DNS setzen, `.env` befüllen
-- [ ] 🙋 Mailversand-Anbieter wählen, SPF/DKIM setzen
-- [ ] 🙋 Impressum + Datenschutzerklärung
-- [ ] 🙋 Backup-Restore einmal testen
 - [x] uuid für öffentliche IDs: entfällt, keine Route trägt eine Charakter-ID
   (alle Routen laufen über die Session). Erst bei öffentlichen Profilen relevant.
   Vorher erwog: verhindert Enumeration. `github.com/google/uuid` ist bereits im
   `go.sum` (Transitiv-Dependency von `modernc.org/sqlite`), aber unbenutzt;
   müsste von `// indirect` zu direkter Dependency werden
-- [x] Tailwind vs. handgeschriebenes CSS entschieden: Tailwind bleibt
+- [x] Tailwind vs. handgeschriebenes CSS entschieden: seit v1 Beta handgeschrieben,
+  eine Datei ohne Build
 
 ## Code-Review-Funde (vor Beta abarbeiten)
 
@@ -77,49 +95,14 @@ Aus dem Review des Codestands nach dem Shop-Commit. Reihenfolge = Abarbeitung.
 
 ---
 
-## UI-Redesign: Studigame-Look
+## Aussehen (v1 Beta)
 
-Abstand zum Original-Pennergame-Look (asphalt/pfandglas/verkehrsorange/muenzgold),
-modern-minimal, mobile-first. UI-Probleme nur hier, kein neuer Spielinhalt.
-Ein Bastel-Kosmetik-Reset, den ich mir mit dem Nutzer vorher als Richtung abgesteckt
-habe (nach Abstimmung in der Session).
-
-### Entscheidungen (festgehalten, damit der nächste Agent nicht nachbaut)
-
-- [x] **daisyUI nicht verwenden** — neu bestätigt: Phase-2-Komponenten sind bereits
-  handgebaute Tailwind-Partials in `internal/web/components/`; eigene Seite im
-  Ideen-Halde sagt dasselbe. Neue Dependency nur um funktionierenden Code zu
-  ersetzen wäre Rückschritt (CLAUDE.md-Regeln). Light/Dark reichen als Themes,
-  daisyUI würde dafür einen kompletten Framework-Umzug brauchen.
-- [x] **Light/Dark-Thema nativ** über CSS-Variablen + `data-theme`-Attribut
-  (dasselbe Prinzip wie daisyUI-Themes, nur ohne deren Framework). Default: Light.
-  Toggle-Button in der Statusleiste, Auswahl im `localStorage`.
-- [x] **Icons ohne JS und ohne Font**: Lucide-SVGs inline als Go-Template-Helper
-  `icon "name"` (vendored, gleiches Muster wie htmx/alpine). Kein Icon-Font,
-  kein npm, kein `<img>`-Netzwerkzug.
-- [x] Palette-Richtung: frisches Uni-Vokabular (Indigo-Primär + Lime/Lime-Akzent),
-  neutrale Slate-Neutrals statt brauner Pennergame-Töne. Zustandsfarben
-  success/danger/warning bleiben.
-
-### Aufgaben (Reihenfolge)
-
-- [x] Neues Farb-/Token-System in `tailwind.config.js` und `static/css/input.css`
-  (semantische Tokens statt `asphalt`/`pappe`/`pfandglas`/`muenzgold`/`backstein`)
-- [x] Light/Dark-Variablen in `:root` + `[data-theme="dark"]`, `theme.js`-Toggle
-  (vanilla, `localStorage`)
-- [x] `icon`-Helper in Go (`internal/web/templates.go`) + SVG-Partials für die
-  benötigten Icons (Haus, Geldbörse, Buch, Kaffee, Abschluss, Blitz, …)
-- [x] Basiskomponenten auf neues Design: Button, Card, Badge, Formularfelder,
-  Flashes, Stat/Stat-Wert, Progress-Bar, Skeleton, Loading
-- [x] Statusleiste: Geld-Behälter als sichtbarer **Progress-Bar + Stat** im Header
-  (Füllstand %, nächste Stufe, pot), Thema-Toggle, Icons statt Text
-- [x] Bottom-Navigation: Icons + Label, aktiver Zustand, (Logout bleibt)
-- [x] Richtung/Abstimmung ansehen, dann Seiten einzeln umstellen:
-  Dashboard (Stats + Progress), Aktionen (Shift-Cards), Weiterbildung,
-  Landing/Warteliste, Login/Register
-- [x] `static/css/app.css` aufräumen: weggeworfene Pennergame-Klassen gelöscht,
-  Rest auf Tokens umgezogen
-- [x] CSS gebaut, `go test ./...` grün, README/CHANGELOG nachgezogen
+- [x] Browsergame von 2007 statt App-Look: Kästen mit Titelbalken, Tabellen, Verdana,
+  Flaschengrün, Kuliblau, Textmarker. Ersetzt den Indigo/Lime-Look
+- [x] daisyUI weiter nicht als Abhängigkeit. Avatar, Badge, Countdown, Fortschritt
+  und Umschalter sind selbst gebaut, meist aus nativen HTML-Elementen
+- [x] Pixel-Avatare und Behälter-Grafik als SVG aus Go, keine Uploads
+- [x] Hell und dunkel, mobil mit Leiste unten, bei 375 px ohne seitliches Scrollen
 
 ## Als Nächstes
 
@@ -182,7 +165,7 @@ Der eigentliche Kern. Alles darunter hängt am Fundament aus „Jetzt".
   `/actions` der offenen Schicht einen echten Countdown im Browser statt des
   Meta-Refresh (Meta-Refresh als Fallback behalten). Dafür ist Alpine.js als
   Frontend-JS neben htmx eingebunden (vendored, kein Build-Schritt).
-- [ ] **Hier anhalten und spielen.** Sammeln + Behälter + Upgrade sind bereits ein
+- [x] **Hier anhalten und spielen.** (als letzter Punkt vor die Beta gezogen) Sammeln + Behälter + Upgrade sind bereits ein
   Spiel. Wenn sich der Kern langweilig anfühlt, retten ihn die Punkte darunter nicht.
 - [x] Zweite zeitbasierte Aktion: Werkstudenten-Job (fester Stundenlohn, kein
   Glück) neben dem Flaschensammeln. Auflösung per `kind`-Dispatch erweitert
@@ -224,30 +207,26 @@ Der eigentliche Kern. Alles darunter hängt am Fundament aus „Jetzt".
   `StartCrime`, Route `POST /actions/crime`. Zahlen sind Startwerte, mit dem
   Sammeln-/Job-Balancing gemeinsam spielen und bewerten 🙋
 - [x] Tabellentests für jede Formel, Integrationstests für jede Aktion
-- [ ] 🙋 Balancing spielen und bewerten
 
-## Später — Sozial & PvP
+## Sozial & PvP
 
-- [ ] Kampfsystem mit 36-h-Cooldown pro Ziel und Neulingsschutz
-- [ ] Banden: Kasse, Ausbauten, Chat, zwei Rollen (Chef/Mitglied)
-- [ ] Nachrichten, Freunde, Blockliste, Meldefunktion
-- [ ] Highscore je Edition
-- [ ] Referral-Link `/kleingeld/{code}` mit Klick-Deduplizierung
-- [ ] 🙋 Moderationsregeln festlegen
+- [x] Notenkonkurrenz: 24 h Pause je Paar, 8 h Ruhe für Herausgeforderte, Erstsemester-Schutz
+- [x] WGs: Kasse ohne Auszahlung, drei Ausbauten, Zettel, zwei Rollen
+- [x] Nachrichten, Post ablehnen, Meldefunktion
+- [x] Highscore je Edition
+- [x] Abschluss mit Titel und dauerhaftem Bonus
 
-## Vor dem Launch
+## Vor dem öffentlichen Launch
 
-- [ ] PWA: Manifest und Icons (Service Worker nur, falls danach noch Lust da ist)
-- [ ] Performance- und Accessibility-Pass
-- [ ] Unterstützer-Status: werbefrei, Badge, Kosmetik — kein Gameplay-Vorteil
+- [x] Web-Manifest und Icon (ohne Service Worker)
+- [x] Hilfeseite für Spieler
+- [ ] Accessibility-Pass mit Screenreader
+- [ ] Lasttest mit realistischer Spielerzahl
+- [ ] Unterstützer-Status: Badge, Kosmetik, kein Gameplay-Vorteil
 - [ ] Zahlungsanbieter mit idempotenten Webhooks
 - [ ] Spenden-Button und echte Charity-Kopplung
-- [ ] 🙋 Einfache Wiki-/Hilfeseite für Spieler anlegen (Mechaniken kurz erklärt:
-  Sammeln, Job, Behälter, Weiterbildung)
 - [ ] 🙋 Charity-Partner auswählen und anschreiben
-- [ ] 🙋 AGB, Widerruf, Steuerfragen klären
-- [ ] Closed Beta an die Warteliste
-- [ ] Öffentliches Changelog
+- [ ] 🙋 AGB, Widerruf, Steuerfragen klären (erst mit Bezahlung)
 
 ---
 
@@ -269,7 +248,7 @@ Der Code-Umbau ist umgesetzt und grün (`go test ./...`).
 - [x] Migrationen `0003_core_gameplay.sql` direkt angepasst statt additiv
   überschrieben, `0005_open_duesseldorf.sql` gelöscht (keine echten
   Nutzerdaten)
-- [ ] Skill-/Mechanik-Namen aus `studigame-plan.md` Abschnitt 3 übernehmen
+- [x] Skill-/Mechanik-Namen aus `studigame-plan.md` Abschnitt 3 übernehmen
   (ECTS-Punkte, Rabattcode-Jäger, Notenkonkurrenz, …), sobald die jeweilige
   Mechanik gebaut wird
 - [x] `CLAUDE.md`/README-Verweise auf Bezirke/Städte final auf Studienfach/

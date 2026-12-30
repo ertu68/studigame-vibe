@@ -37,11 +37,7 @@ func SkillLevels(db *sql.DB, characterID int64) (levels map[string]int, retErr e
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			retErr = errors.Join(retErr, fmt.Errorf("close skill levels: %w", err))
-		}
-	}()
+	defer closeRows(rows, &retErr)
 	for rows.Next() {
 		var slug string
 		var level int
@@ -51,18 +47,6 @@ func SkillLevels(db *sql.DB, characterID int64) (levels map[string]int, retErr e
 		levels[slug] = level
 	}
 	return levels, rows.Err()
-}
-
-// SkillFactorFor returns the current skill multipliers of a character, for
-// freezing into a new action's payload at start.
-func SkillFactorFor(db *sql.DB, characterID int64) (collect, job, konzentr float64, err error) {
-	levels, err := SkillLevels(db, characterID)
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	return game.CollectSkillFactor(levels["geschicklichkeit"]),
-		game.JobSkillFactor(levels["auftreten"]),
-		KonzentrSkillFactor(levels["konzentration"]), nil
 }
 
 // FindSkillTraining returns the character's active training, if any.
@@ -78,9 +62,15 @@ func FindSkillTraining(db *sql.DB, characterID int64) (SkillTraining, error) {
 	return t, err
 }
 
-// KonzentrSkillFactor is a wrapper around game.KlausurSkillFactor
-func KonzentrSkillFactor(konzentrationLevel int) float64 {
-	return game.KlausurSkillFactor(konzentrationLevel)
+// skillCost is the subject-adjusted price of the next level, 0 at the maximum.
+func skillCost(char Character, s game.Skill, level int) int {
+	return int(float64(game.SkillCostCents(s, level)) * game.SubjectSkillCostFactor(char.SubjectName, s.Slug))
+}
+
+// skillDuration is how long a run started right now would take.
+func skillDuration(char Character, levels map[string]int, slug string, now time.Time) time.Duration {
+	minutes := game.BoostedSkillTrainingDuration(slug, levels["konzentration"], char.SubjectName, CoffeeBoostActive(char, now))
+	return time.Duration(minutes) * time.Minute
 }
 
 // StartSkillTraining pays for and books one level-up of a skill, debiting the
@@ -107,27 +97,20 @@ func StartSkillTraining(db *sql.DB, char Character, slug string, now time.Time) 
 		return 0, ErrSkillAtMax
 	}
 
-	base := game.SkillCostCents(*skill, level)
-	konz := levels["konzentration"]
-	boost := CoffeeBoostActive(char, now)
-	duration := game.BoostedSkillTrainingDuration(slug, konz, char.SubjectName, boost)
-	cost := int(float64(base) * game.SubjectSkillCostFactor(char.SubjectName, slug))
+	duration := skillDuration(char, levels, slug, now)
+	cost := skillCost(char, *skill, level)
 	target := level + 1
 
 	tx, err := db.Begin()
 	if err != nil {
 		return 0, err
 	}
-	defer func() {
-		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
-			retErr = errors.Join(retErr, fmt.Errorf("rollback skill training start: %w", err))
-		}
-	}()
+	defer rollback(tx, &retErr)
 
 	if _, err := tx.Exec(
 		`INSERT INTO skill_trainings (character_id, skill, level, started_at, ends_at, cost_cents)
 		 VALUES (?, ?, ?, ?, ?, ?)`,
-		char.ID, slug, target, now, now.Add(time.Duration(duration)*time.Minute), cost,
+		char.ID, slug, target, now, now.Add(duration), cost,
 	); err != nil {
 		if isUniqueViolation(err) {
 			return 0, ErrSkillTrainingRunning
@@ -140,7 +123,7 @@ func StartSkillTraining(db *sql.DB, char Character, slug string, now time.Time) 
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	return duration, nil
+	return int(duration.Minutes()), nil
 }
 
 // ResolveSkillTrainings bumps the level of every training that is due (money
@@ -154,7 +137,7 @@ func ResolveSkillTrainings(db *sql.DB, characterID int64, now time.Time) (retErr
 	if err != nil {
 		return err
 	}
-	closeRows := func(err error) error {
+	abort := func(err error) error {
 		if closeErr := rows.Close(); closeErr != nil {
 			return errors.Join(err, fmt.Errorf("close due skill trainings: %w", closeErr))
 		}
@@ -170,12 +153,12 @@ func ResolveSkillTrainings(db *sql.DB, characterID int64, now time.Time) (retErr
 			level int
 		}
 		if err := rows.Scan(&d.skill, &d.level); err != nil {
-			return closeRows(err)
+			return abort(err)
 		}
 		due = append(due, d)
 	}
 	if err := rows.Err(); err != nil {
-		return closeRows(err)
+		return abort(err)
 	}
 	if err := rows.Close(); err != nil {
 		return fmt.Errorf("close due skill trainings: %w", err)
@@ -188,17 +171,20 @@ func ResolveSkillTrainings(db *sql.DB, characterID int64, now time.Time) (retErr
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
-			retErr = errors.Join(retErr, fmt.Errorf("rollback skill training resolution: %w", err))
-		}
-	}()
+	defer rollback(tx, &retErr)
 	for _, d := range due {
 		if _, err := tx.Exec(
 			`INSERT INTO skills (character_id, skill, level) VALUES (?, ?, ?)
 			 ON CONFLICT(character_id, skill) DO UPDATE SET level = excluded.level`,
 			characterID, d.skill, d.level,
 		); err != nil {
+			return err
+		}
+		name := d.skill
+		if s := game.SkillBySlug(d.skill); s != nil {
+			name = s.Name
+		}
+		if err := addEvent(tx, characterID, "Weiterbildung abgeschlossen", fmt.Sprintf("%s ist jetzt Stufe %d.", name, d.level), now); err != nil {
 			return err
 		}
 	}
@@ -215,11 +201,7 @@ func CancelSkillTraining(db *sql.DB, char Character, id int64) (retRefund int, r
 	if err != nil {
 		return 0, err
 	}
-	defer func() {
-		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
-			retErr = errors.Join(retErr, fmt.Errorf("rollback skill training cancellation: %w", err))
-		}
-	}()
+	defer rollback(tx, &retErr)
 
 	// DELETE ... RETURNING is the claim: a second cancel finds no row and
 	// cannot refund twice.

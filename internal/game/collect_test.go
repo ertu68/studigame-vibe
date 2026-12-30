@@ -60,14 +60,14 @@ func TestResolveCollect(t *testing.T) {
 			name:        "short shift still costs some mood",
 			params:      CollectParams{Duration: 15 * time.Minute, Mood: 100},
 			roll:        0.5,
-			wantBottles: 10,
+			wantBottles: 12,
 			wantMood:    -2,
 		},
 		{
-			name:        "long shift scales linearly",
+			name:        "long shifts pay less per hour",
 			params:      CollectParams{Duration: 8 * time.Hour, Mood: 100},
 			roll:        0.5,
-			wantBottles: 320,
+			wantBottles: 256,
 			wantMood:    -40,
 		},
 	}

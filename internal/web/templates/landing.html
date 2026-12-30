@@ -1,28 +1,22 @@
+{{define "title"}}Browsergame über das Studentenleben{{end}}
 {{define "content"}}
-<div class="max-w-2xl mx-auto py-12">
-  <div class="text-center mb-12">
-    <h1 class="text-4xl font-display text-primary mb-6">{{.SiteName}}</h1>
-    <p class="text-xl mb-8">
-      Bald verfügbar: {{.SiteName}} — ein Browsergame über das Studentenleben.
-      Kasse knapp, Prüfungsstress, WG-Alltag. Los geht's, sobald der Campus
-      öffnet.
-    </p>
+<div class="box">
+  <h1>10 Euro, ein Portemonnaie, sechs Semester</h1>
+  <div class="in">
+    <p>Studigame ist ein Browsergame zum Nebenbei-Spielen. Du sammelst Leergut hinter der Mensa, schreibst Klausuren, ziehst in eine WG und vergleichst Noten mit Leuten, die das nicht wollten.</p>
+    <p>Eine Schicht dauert zwischen 15 Minuten und 8 Stunden und läuft weiter, wenn du die Seite schließt.</p>
+    <p class="row"><a class="btn" href="/register">Einschreiben</a> <a class="btn plain" href="/login">Anmelden</a></p>
+    {{if .Invite}}<p class="small soft">Gerade läuft ein Test. Zum Einschreiben brauchst du einen Einladungscode.</p>{{end}}
   </div>
-
-  <div class="card max-w-md mx-auto">
-    <h2 class="text-2xl font-display text-ink mb-4">Auf die Warteliste</h2>
-
-    <div id="waitlist-form">
-      <form hx-post="/waitlist" hx-target="#waitlist-form" hx-swap="outerHTML">
-        {{template "form_field" dict "Type" "email" "Name" "email" "Label"
-        "E-Mail" "Placeholder" "du@beispiel.de" "Required" true}} {{template
-        "button" dict "Type" "submit" "Text" "Auf die Warteliste"}}
-      </form>
-    </div>
-  </div>
-
-  <div class="text-center mt-8 text-sm text-soft">
-    <p>Version 0.1.0</p>
-  </div>
+</div>
+<div class="box">
+  <h2>Was man hier studieren kann</h2>
+  <table>
+    {{range $name, $perk := .Perks}}<tr><td class="face">{{avatar (face $name) $name}}</td><td><b>{{$name}}</b><br><span class="small">{{$perk}}</span></td></tr>{{end}}
+  </table>
+</div>
+<div class="box">
+  <h2>Kostet nichts</h2>
+  <div class="in"><p>Keine Werbung, kein Tracking, nichts zu kaufen. <a href="/hilfe">So funktioniert das Spiel.</a></p></div>
 </div>
 {{end}}

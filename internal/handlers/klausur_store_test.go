@@ -10,7 +10,7 @@ func TestKlausurBooksECTSOnCharacterNotLedger(t *testing.T) {
 	char := newCharacter(t, conn, "Lea", "lea@example.com")
 	start := time.Date(2026, 8, 26, 8, 0, 0, 0, time.UTC)
 
-	if err := StartKlausur(conn, char, time.Hour, start); err != nil {
+	if err := StartAction(conn, char, "klausur", time.Hour, start); err != nil {
 		t.Fatal(err)
 	}
 	if s, err := ResolveDueAction(conn, char, start.Add(time.Hour), 0.5); err != nil || s == nil {

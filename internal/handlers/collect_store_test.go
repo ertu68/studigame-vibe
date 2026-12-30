@@ -5,16 +5,17 @@ import (
 	"errors"
 	"testing"
 	"time"
-
-	"studigame/internal/auth"
 )
 
 // newCharacter creates a verified user with a character in Studistadt.
 func newCharacter(t *testing.T, conn *sql.DB, name, email string) Character {
 	t.Helper()
-	userID, err := auth.Register(conn, name, email, "hunter22", "Köln")
-	if err != nil {
-		t.Fatalf("register: %v", err)
+	// Straight into the table: hashing a password nobody uses is slow.
+	var userID int64
+	if err := conn.QueryRow(
+		`INSERT INTO users (name, email, password_hash, city, verified) VALUES (?, ?, '', 'Köln', TRUE) RETURNING id`, name, email,
+	).Scan(&userID); err != nil {
+		t.Fatalf("create user: %v", err)
 	}
 	char, err := CreateCharacter(conn, userID, "studistadt", subjectID(t, conn, "Informatik"), name)
 	if err != nil {
@@ -28,7 +29,7 @@ func TestCollectHappyPath(t *testing.T) {
 	char := newCharacter(t, conn, "Mara", "mara@example.com")
 	start := time.Date(2026, 8, 26, 8, 0, 0, 0, time.UTC)
 
-	if err := StartCollect(conn, char, time.Hour, start); err != nil {
+	if err := StartAction(conn, char, "collect", time.Hour, start); err != nil {
 		t.Fatalf("start collect: %v", err)
 	}
 
@@ -79,7 +80,7 @@ func TestCollectResolvesOnlyOnce(t *testing.T) {
 	}
 	char.MoneyCents = 0
 
-	if err := StartCollect(conn, char, time.Hour, start); err != nil {
+	if err := StartAction(conn, char, "collect", time.Hour, start); err != nil {
 		t.Fatalf("start collect: %v", err)
 	}
 	first, err := ResolveDueAction(conn, char, done, 0.5)
@@ -111,10 +112,10 @@ func TestStartCollectRejectsSecondShift(t *testing.T) {
 	char := newCharacter(t, conn, "Ove", "ove@example.com")
 	start := time.Date(2026, 8, 26, 8, 0, 0, 0, time.UTC)
 
-	if err := StartCollect(conn, char, time.Hour, start); err != nil {
+	if err := StartAction(conn, char, "collect", time.Hour, start); err != nil {
 		t.Fatalf("start collect: %v", err)
 	}
-	if err := StartCollect(conn, char, time.Hour, start); !errors.Is(err, ErrActionRunning) {
+	if err := StartAction(conn, char, "collect", time.Hour, start); !errors.Is(err, ErrActionRunning) {
 		t.Fatalf("expected ErrActionRunning, got %v", err)
 	}
 }
@@ -124,7 +125,7 @@ func TestStartCollectRejectsUnknownDuration(t *testing.T) {
 	char := newCharacter(t, conn, "Pia", "pia@example.com")
 	start := time.Date(2026, 8, 26, 8, 0, 0, 0, time.UTC)
 
-	if err := StartCollect(conn, char, 42*time.Minute, start); !errors.Is(err, ErrInvalidShift) {
+	if err := StartAction(conn, char, "collect", 42*time.Minute, start); !errors.Is(err, ErrInvalidShift) {
 		t.Fatalf("expected ErrInvalidShift, got %v", err)
 	}
 	if _, err := FindOpenAction(conn, char.ID); !errors.Is(err, ErrNoOpenAction) {
@@ -144,7 +145,7 @@ func TestCollectOverflowGoesToCharity(t *testing.T) {
 	}
 	char.MoneyCents = 1950
 
-	if err := StartCollect(conn, char, time.Hour, start); err != nil {
+	if err := StartAction(conn, char, "collect", time.Hour, start); err != nil {
 		t.Fatalf("start collect: %v", err)
 	}
 	summary, err := ResolveDueAction(conn, char, start.Add(time.Hour), 0.5)

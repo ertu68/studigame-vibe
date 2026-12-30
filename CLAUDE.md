@@ -44,7 +44,7 @@ Ausführlich in Abschnitt 6 des Plans. Die Kurzfassung:
 | --- | --- |
 | `internal/game` importiert **nur stdlib** — keine DB, kein `time.Now()`, kein HTTP | die Wirtschaft muss ohne Infrastruktur testbar sein |
 | Zeit und Zufall werden hineingereicht, nie selbst geholt | reproduzierbare Tests, keine Flakes |
-| Geld ausschließlich über `ledger.Post(...)` | Nachvollziehbarkeit, macht Exploits sichtbar |
+| Geld ausschließlich über `postMoney`, Einnahmen über `bookIncome` (`handlers/money.go`) | Nachvollziehbarkeit, macht Exploits sichtbar |
 | Geld immer `int` in **Cent**, nie Float | `0.1 + 0.2` |
 | Eine Spieleraktion = eine DB-Transaktion | kein halb-committeter Zustand |
 | Handler bleiben dünn: parsen, Aktion rufen, rendern | keine Spielregeln in HTTP-Code |
@@ -54,7 +54,9 @@ Ausführlich in Abschnitt 6 des Plans. Die Kurzfassung:
 ## Sicherheit — nicht verhandelbar
 
 - Nutzereingaben nie mit `template.HTML` ausgeben. Auto-Escaping bleibt an.
-- Jeder POST braucht CSRF-Prüfung, jede Aktionsroute ein Rate-Limit.
+- Jeder POST braucht CSRF-Prüfung und Rate-Limit. Neue Routen kommen in
+  `handlers/routes.go` über `post` oder `authPost`, dann ist beides dabei.
+- Die CSP erlaubt nur eigene Dateien: kein Inline-Style, kein Inline-Script.
 - Kein Ergebnis, kein Preis, kein Betrag aus dem Formular übernehmen — Server rechnet.
 - Fehlermeldungen bei Login und Passwort-Reset dürfen nicht verraten, ob eine
   E-Mail-Adresse existiert.
@@ -65,7 +67,8 @@ Details in Abschnitt 6.8 des Plans.
 
 - Schwerpunkt sind Tabellentests für `internal/game`. Dort verstecken sich
   Balancing-Bugs und Exploits.
-- Aktionen: ein Test gegen `:memory:`-SQLite pro Aktion, Happy Path plus die
+- Wer Preise oder Erträge ändert, prüft `TestPacing` (spielt ein ganzes Studium).
+- Aktionen: ein Test gegen eine frische SQLite-Datei pro Aktion, Happy Path plus die
   kritische Grenze (Doppelauflösung, Überlauf, Cooldown).
 - Eine `httptest`-Strecke für Auth und eine für die Spielschleife. Geprüft wird
   Verhalten, nicht Markup.

@@ -1,36 +1,15 @@
+{{define "title"}}Neues Passwort{{end}}
 {{define "content"}}
-<div class="max-w-md mx-auto py-12">
-  <div class="card">
-    <h1 class="text-2xl font-display text-ink mb-6">
-      Neues Passwort setzen
-    </h1>
-
-    {{if .Done}}
-    <div class="flash-success">
-      <p>Passwort geändert.</p>
-      <div class="mt-4">
-        <a href="/login" class="btn-primary w-full">Jetzt einloggen</a>
-      </div>
-    </div>
-    {{else}}
-    <form method="post" action="/reset-password/confirm">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
-      <input type="hidden" name="token" value="{{.Token}}" />
-
-      {{template "form_field" dict "Type" "password" "Name" "password" "Label"
-      "Neues Passwort" "Required" true "Help" "Mindestens 8 Zeichen"}}
-      {{template "button" dict "Type" "submit" "Text" "Passwort setzen"
-      "Primary" true "Class" "w-full"}}
-    </form>
-    {{end}}
-
-    <div class="mt-4 text-center">
-      <p>
-        <a href="/login" class="text-primary hover:text-primary-hover"
-          >← Zurück zum Login</a
-        >
-      </p>
-    </div>
+<div class="narrow">{{template "error" .}}
+<div class="box">
+  <h1>Neues Passwort</h1>
+  <div class="in">
+    {{if .Done}}<p>Passwort geändert.</p><p><a class="btn" href="/login">Anmelden</a></p>{{else}}
+    <form method="post" action="/reset-password/confirm">{{template "csrf" .CSRFToken}}
+      <input type="hidden" name="token" value="{{.Token}}">
+      {{template "field" dict "Name" "password" "Label" "Neues Passwort" "Type" "password" "Value" "" "Auto" "new-password" "Help" "Mindestens 8 Zeichen"}}
+      <button class="btn">Passwort setzen</button>
+    </form>{{end}}
   </div>
-</div>
+</div></div>
 {{end}}

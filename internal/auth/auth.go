@@ -17,6 +17,7 @@ var (
 	ErrInvalidLogin      = errors.New("invalid email or password")
 	ErrInvalidResetLink  = errors.New("invalid or expired reset link")
 	ErrUnverifiedEmail   = errors.New("please verify your email first")
+	ErrBanned            = errors.New("account is banned")
 	ErrInvalidVerifyLink = errors.New("invalid or expired verification link")
 )
 
@@ -83,8 +84,8 @@ func PasswordProblem(password string) string {
 func Authenticate(db *sql.DB, email, password string) (int64, error) {
 	var id int64
 	var hash string
-	var verified bool
-	err := db.QueryRow(`SELECT id, password_hash, verified FROM users WHERE email = ?`, email).Scan(&id, &hash, &verified)
+	var verified, banned bool
+	err := db.QueryRow(`SELECT id, password_hash, verified, banned FROM users WHERE email = ?`, email).Scan(&id, &hash, &verified, &banned)
 	if err == sql.ErrNoRows {
 		_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
 		return 0, ErrInvalidLogin
@@ -95,6 +96,9 @@ func Authenticate(db *sql.DB, email, password string) (int64, error) {
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
 		return 0, ErrInvalidLogin
 	}
+	if banned {
+		return 0, ErrBanned
+	}
 	if !verified {
 		return 0, ErrUnverifiedEmail
 	}
@@ -102,11 +106,17 @@ func Authenticate(db *sql.DB, email, password string) (int64, error) {
 }
 
 // RequestPasswordReset always returns nil on a well-formed email, whether or
-// not an account exists, so the endpoint can't be used to enumerate users.
-func RequestPasswordReset(db *sql.DB, mailer Mailer, siteDomain, email string, ttl time.Duration) error {
+// not an account exists, so the endpoint can't be used to enumerate users. A
+// link sent within the last minute is not repeated (no mail bombing).
+func RequestPasswordReset(db *sql.DB, mailer Mailer, baseURL, email string, ttl time.Duration) error {
 	var userID int64
-	err := db.QueryRow(`SELECT id FROM users WHERE email = ?`, email).Scan(&userID)
-	if err == sql.ErrNoRows {
+	var recent bool
+	err := db.QueryRow(
+		`SELECT id, EXISTS(SELECT 1 FROM password_resets WHERE user_id = users.id
+		                   AND created_at > datetime('now', '-1 minute'))
+		 FROM users WHERE email = ?`, email,
+	).Scan(&userID, &recent)
+	if err == sql.ErrNoRows || recent {
 		return nil
 	}
 	if err != nil {
@@ -125,8 +135,10 @@ func RequestPasswordReset(db *sql.DB, mailer Mailer, siteDomain, email string, t
 		return err
 	}
 
-	link := fmt.Sprintf("https://%s/reset-password/confirm?token=%s", siteDomain, rawToken)
-	return mailer.Send(email, "Passwort zuruecksetzen", "Link: "+link)
+	link := baseURL + "/reset-password/confirm?token=" + rawToken
+	return mailer.Send(email, "Passwort zurücksetzen",
+		"Hallo,\n\nüber diesen Link setzt du ein neues Passwort. Er gilt eine Stunde.\n\n"+link+
+			"\n\nDu wolltest das nicht? Dann ignoriere diese Mail, es ändert sich nichts.\n")
 }
 
 // ResetPassword spends the token and sets the password in one transaction;
@@ -170,11 +182,15 @@ func ResetPassword(db *sql.DB, token, newPassword string) (retErr error) {
 	if _, err := tx.Exec(`DELETE FROM sessions WHERE user_id = ?`, userID); err != nil {
 		return err
 	}
+	// Reset links that are still out there die with the old password.
+	if _, err := tx.Exec(`DELETE FROM password_resets WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
 // RequestEmailVerification sends a verification link to a newly registered user.
-func RequestEmailVerification(db *sql.DB, mailer Mailer, siteDomain string, userID int64, email string, ttl time.Duration) error {
+func RequestEmailVerification(db *sql.DB, mailer Mailer, baseURL string, userID int64, email string, ttl time.Duration) error {
 	rawToken, err := randomToken()
 	if err != nil {
 		return err
@@ -187,14 +203,16 @@ func RequestEmailVerification(db *sql.DB, mailer Mailer, siteDomain string, user
 		return err
 	}
 
-	link := fmt.Sprintf("https://%s/verify?token=%s", siteDomain, rawToken)
-	return mailer.Send(email, "Bestätige deine E-Mail", "Link: "+link)
+	link := baseURL + "/verify?token=" + rawToken
+	return mailer.Send(email, "Bestätige deine E-Mail",
+		"Hallo,\n\nmit diesem Link aktivierst du dein Konto. Er gilt eine Stunde.\n\n"+link+
+			"\n\nDu hast dich nicht angemeldet? Dann ignoriere diese Mail. Das Konto wird nach einer Woche gelöscht.\n")
 }
 
 // ResendVerification sends a fresh link to an unverified account. Like
 // RequestPasswordReset it returns nil whether or not the account exists. A
 // link sent within the last minute is not repeated (no mail bombing).
-func ResendVerification(db *sql.DB, mailer Mailer, siteDomain, email string, ttl time.Duration) error {
+func ResendVerification(db *sql.DB, mailer Mailer, baseURL, email string, ttl time.Duration) error {
 	var userID int64
 	var recent bool
 	err := db.QueryRow(
@@ -208,7 +226,7 @@ func ResendVerification(db *sql.DB, mailer Mailer, siteDomain, email string, ttl
 	if err != nil {
 		return err
 	}
-	return RequestEmailVerification(db, mailer, siteDomain, userID, email, ttl)
+	return RequestEmailVerification(db, mailer, baseURL, userID, email, ttl)
 }
 
 // VerifyEmail marks a user as verified if the token is valid. The token is
@@ -242,6 +260,47 @@ func VerifyEmail(db *sql.DB, token string) (retErr error) {
 		return ErrInvalidVerifyLink
 	}
 	if _, err := tx.Exec(`UPDATE users SET verified = TRUE WHERE id = ?`, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// CheckPassword confirms that the logged-in person knows the password, before
+// changing it or deleting the account.
+func CheckPassword(db *sql.DB, userID int64, password string) error {
+	var hash string
+	if err := db.QueryRow(`SELECT password_hash FROM users WHERE id = ?`, userID).Scan(&hash); err != nil {
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
+		return ErrInvalidLogin
+	}
+	return nil
+}
+
+// ChangePassword sets a new password and logs the user out everywhere.
+func ChangePassword(db *sql.DB, userID int64, newPassword string) (retErr error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+			retErr = errors.Join(retErr, fmt.Errorf("rollback password change: %w", err))
+		}
+	}()
+	if _, err := tx.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, string(hash), userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM sessions WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	// Reset links that are still out there die with the old password.
+	if _, err := tx.Exec(`DELETE FROM password_resets WHERE user_id = ?`, userID); err != nil {
 		return err
 	}
 	return tx.Commit()

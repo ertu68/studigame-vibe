@@ -1,0 +1,25 @@
+{{define "title"}}Konto{{end}}
+{{define "content"}}
+<div class="narrow">{{template "error" .}}
+<p><a href="/dashboard">Zurück zum Spiel</a></p><br>
+<div class="box">
+  <h1>Passwort ändern</h1>
+  <form class="in" method="post" action="/konto/passwort">{{template "csrf" .CSRFToken}}
+    {{template "field" dict "Name" "current" "Label" "Aktuelles Passwort" "Type" "password" "Value" "" "Auto" "current-password"}}
+    {{template "field" dict "Name" "password" "Label" "Neues Passwort" "Type" "password" "Value" "" "Auto" "new-password" "Help" "Mindestens 8 Zeichen. Danach musst du dich überall neu anmelden."}}
+    <button class="btn">Ändern</button>
+  </form>
+</div>
+<div class="box">
+  <h2>Account löschen</h2>
+  <div class="in">
+    <p>Löscht Konto, Spielfigur und Nachrichten sofort und endgültig. In Sicherungskopien verschwinden die Daten, sobald diese ablaufen.</p>
+    <details><summary>Ich will den Account löschen</summary>
+      <form method="post" action="/konto/loeschen">{{template "csrf" .CSRFToken}}
+        <div class="field"><label for="delete-current">Passwort zur Bestätigung</label><input id="delete-current" name="current" type="password" autocomplete="current-password" required></div>
+        <button class="btn danger">Endgültig löschen</button>
+      </form>
+    </details>
+  </div>
+</div></div>
+{{end}}

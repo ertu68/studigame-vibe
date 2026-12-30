@@ -2,13 +2,10 @@ package handlers
 
 import (
 	"errors"
-	"log/slog"
 	"net/http"
 	"strconv"
-	"time"
 
 	"studigame/internal/game"
-	"studigame/internal/web"
 )
 
 // SkillView is one skill as the template renders it.
@@ -19,164 +16,77 @@ type SkillView struct {
 	Level       int
 	MaxLevel    int
 	CostCents   int // subject-adjusted price of the next level; 0 = max
-	AtMax       bool
+	Duration    string
 }
 
-// Skills shows the skill tree, resolving any due training first.
-func (d *Deps) Skills(u *user, w http.ResponseWriter, r *http.Request) {
-	char, err := AnyCharacterForUser(d.DB, u.ID)
-	if errors.Is(err, ErrCharacterNotFound) {
-		http.Redirect(w, r, "/character/new", http.StatusSeeOther)
-		return
-	}
-	if err != nil {
-		slog.Error("Failed to load character", "error", err, "userID", u.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-
-	if err := ResolveSkillTrainings(d.DB, char.ID, d.now()); err != nil {
-		slog.Error("Failed to resolve skill trainings", "error", err, "characterID", char.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-
-	d.renderSkills(w, r, char, "")
+// Skills shows the training offers and the kiosk.
+func (d *Deps) Skills(char Character, w http.ResponseWriter, r *http.Request) {
+	d.render(w, r, char, "skills.html", func(data map[string]any) error {
+		levels, err := SkillLevels(d.DB, char.ID)
+		if err != nil {
+			return err
+		}
+		now := d.now()
+		views := make([]SkillView, 0, len(game.SkillCatalog))
+		for _, s := range game.SkillCatalog {
+			level := levels[s.Slug]
+			views = append(views, SkillView{
+				Slug: s.Slug, Name: s.Name, Description: s.Description, Level: level, MaxLevel: s.MaxLevel,
+				CostCents: skillCost(char, s, level),
+				Duration:  formatDuration(skillDuration(char, levels, s.Slug, now)),
+			})
+		}
+		data["Skills"] = views
+		data["CoffeeCost"] = game.CoffeeCostCents
+		if CoffeeBoostActive(char, now) {
+			data["CoffeeUntil"] = formatClock(*char.CaffeineUntil)
+		}
+		return nil
+	})
 }
 
 // TrainSkill starts a level-up run for a skill.
-func (d *Deps) TrainSkill(u *user, w http.ResponseWriter, r *http.Request) {
-	char, err := AnyCharacterForUser(d.DB, u.ID)
-	if errors.Is(err, ErrCharacterNotFound) {
-		http.Redirect(w, r, "/character/new", http.StatusSeeOther)
-		return
-	}
-	if err != nil {
-		slog.Error("Failed to load character", "error", err, "userID", u.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-
-	if err := ResolveSkillTrainings(d.DB, char.ID, d.now()); err != nil {
-		slog.Error("Failed to resolve skill trainings", "error", err, "characterID", char.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-
-	slug := r.FormValue("skill")
-	_, err = StartSkillTraining(d.DB, char, slug, d.now())
+func (d *Deps) TrainSkill(char Character, w http.ResponseWriter, r *http.Request) {
+	_, err := StartSkillTraining(d.DB, char, r.FormValue("skill"), d.now())
 	switch {
 	case errors.Is(err, ErrSkillTrainingRunning):
-		d.renderSkills(w, r, char, "Eine Weiterbildung läuft bereits.")
-		return
+		d.back(w, r, char, "/skills", "Eine Weiterbildung läuft bereits.")
 	case errors.Is(err, ErrSkillUnknown):
-		d.renderSkills(w, r, char, "Diese Weiterbildung gibt es nicht.")
-		return
+		d.back(w, r, char, "/skills", "Diese Weiterbildung gibt es nicht.")
 	case errors.Is(err, ErrSkillAtMax):
-		d.renderSkills(w, r, char, "Dieser Skill ist bereits ausgelernt.")
-		return
+		d.back(w, r, char, "/skills", "Da gibt es nichts mehr zu lernen.")
 	case errors.Is(err, ErrNotEnoughMoney):
-		d.renderSkills(w, r, char, "Dafür reicht das Geld nicht.")
-		return
+		d.back(w, r, char, "/skills", "Dafür reicht das Geld nicht.")
 	case err != nil:
-		slog.Error("Failed to start skill training", "error", err, "characterID", char.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
+		d.fail(w, r, err)
+	default:
+		d.back(w, r, char, "/skills", "")
 	}
-
-	slog.Info("Skill training started", "characterID", char.ID, "skill", slug)
-	http.Redirect(w, r, "/skills", http.StatusSeeOther)
 }
 
 // CancelSkill aborts a running training and refunds 80 %.
-func (d *Deps) CancelSkill(u *user, w http.ResponseWriter, r *http.Request) {
-	char, err := AnyCharacterForUser(d.DB, u.ID)
-	if errors.Is(err, ErrCharacterNotFound) {
-		http.Redirect(w, r, "/character/new", http.StatusSeeOther)
-		return
-	}
-	if err != nil {
-		slog.Error("Failed to load character", "error", err, "userID", u.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-
-	// A due training must be settled before cancel, so a freshly completed run
-	// cannot be cancelled for a refund.
-	resolveChar := func() Character {
-		if err := ResolveSkillTrainings(d.DB, char.ID, d.now()); err != nil {
-			slog.Error("Failed to resolve skill trainings", "error", err, "characterID", char.ID)
-		}
-		c, err := AnyCharacterForUser(d.DB, u.ID)
-		if err == nil {
-			return c
-		}
-		return char
-	}
-	refreshed := resolveChar()
-
+func (d *Deps) CancelSkill(char Character, w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
-	refund, err := CancelSkillTraining(d.DB, refreshed, id)
+	_, err := CancelSkillTraining(d.DB, char, id)
 	switch {
 	case errors.Is(err, ErrNoSkillTraining):
-		d.renderSkills(w, r, refreshed, "Diese Weiterbildung gibt es nicht mehr.")
-		return
+		d.back(w, r, char, "/skills", "Diese Weiterbildung gibt es nicht mehr.")
 	case err != nil:
-		slog.Error("Failed to cancel skill training", "error", err, "characterID", refreshed.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
+		d.fail(w, r, err)
+	default:
+		d.back(w, r, char, "/skills", "Abgebrochen. 80 % der Kosten sind zurück.")
 	}
-
-	slog.Info("Skill training cancelled", "characterID", refreshed.ID, "trainingID", id, "refund", refund)
-	http.Redirect(w, r, "/skills", http.StatusSeeOther)
 }
 
-func (d *Deps) renderSkills(w http.ResponseWriter, r *http.Request, char Character, msg string) {
-	data := d.baseData(w, r)
-	d.addCharacterStatus(data, char)
-
-	levels, err := SkillLevels(d.DB, char.ID)
-	if err != nil {
-		slog.Error("Failed to load skill levels", "error", err, "characterID", char.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
+// Coffee buys one boost from the Campus-Kiosk.
+func (d *Deps) Coffee(char Character, w http.ResponseWriter, r *http.Request) {
+	_, err := BuyCoffee(d.DB, char, d.now())
+	switch {
+	case errors.Is(err, ErrNotEnoughMoney):
+		d.back(w, r, char, "/skills", "Nicht mal Geld für Kaffee.")
+	case err != nil:
+		d.fail(w, r, err)
+	default:
+		d.back(w, r, char, "/skills", "Schmeckt nach Pappe, wirkt aber.")
 	}
-
-	views := make([]SkillView, 0, len(game.SkillCatalog))
-	for _, s := range game.SkillCatalog {
-		lvl := levels[s.Slug]
-		cost := 0
-		if lvl < s.MaxLevel {
-			base := game.SkillCostCents(s, lvl)
-			cost = int(float64(base) * game.SubjectSkillCostFactor(char.SubjectName, s.Slug))
-		}
-		views = append(views, SkillView{
-			Slug:        s.Slug,
-			Name:        s.Name,
-			Description: s.Description,
-			Level:       lvl,
-			MaxLevel:    s.MaxLevel,
-			CostCents:   cost,
-			AtMax:       lvl >= s.MaxLevel,
-		})
-	}
-
-	data["Skills"] = views
-	data["SkillLevels"] = levels
-	data["Subject"] = char.SubjectName
-	data["Error"] = msg
-	data["Character"] = char
-
-	if training, err := FindSkillTraining(d.DB, char.ID); err == nil {
-		remaining := training.EndsAt.Sub(d.now())
-		if remaining < 0 {
-			remaining = 0
-		}
-		data["Training"] = training
-		data["TrainingRemaining"] = formatDuration(remaining)
-		data["TrainingEndsAt"] = training.EndsAt.UTC().Format(time.RFC3339)
-		data["TrainingMetaRefresh"] = int(remaining.Seconds()) + 1
-	}
-
-	web.Render(w, "skills.html", data)
 }

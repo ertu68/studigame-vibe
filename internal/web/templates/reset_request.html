@@ -1,31 +1,14 @@
+{{define "title"}}Passwort zurücksetzen{{end}}
 {{define "content"}}
-<div class="max-w-md mx-auto py-12">
-  <div class="card">
-    <h1 class="text-2xl font-display text-ink mb-6">
-      Passwort zurücksetzen
-    </h1>
-
-    {{if .Sent}}
-    <div class="flash-success">
-      <p>Falls die Adresse registriert ist, wurde ein Link verschickt.</p>
-    </div>
-    {{else}}
-    <form method="post" action="/reset-password">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
-
-      {{template "form_field" dict "Type" "email" "Name" "email" "Label"
-      "E-Mail" "Required" true}} {{template "button" dict "Type" "submit" "Text"
-      "Link anfordern"}}
-    </form>
-    {{end}}
-
-    <div class="mt-4 text-center">
-      <p>
-        <a href="/login" class="text-primary hover:text-primary-hover"
-          >← Zurück zum Login</a
-        >
-      </p>
-    </div>
+<div class="narrow box">
+  <h1>Passwort zurücksetzen</h1>
+  <div class="in">
+    {{if .Sent}}<p>Falls die Adresse registriert ist, ist ein Link unterwegs.</p>{{else}}
+    <form method="post" action="/reset-password">{{template "csrf" .CSRFToken}}
+      {{template "field" dict "Name" "email" "Label" "E-Mail" "Type" "email" "Value" "" "Auto" "email"}}
+      <button class="btn">Link anfordern</button>
+    </form>{{end}}
+    <p class="small"><a href="/login">Zur Anmeldung</a></p>
   </div>
 </div>
 {{end}}

@@ -1,6 +1,7 @@
 package game
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -19,7 +20,7 @@ func TestResolveKlausur(t *testing.T) {
 				Mood:        100,
 				SkillFactor: 1.0,
 			},
-			wantPts:  1.0, // 0.25 * 4 * 1.0 * 1.0
+			wantPts:  4.0, // 1.0 * 4 h
 			wantMood: -20,
 		},
 		{
@@ -29,7 +30,7 @@ func TestResolveKlausur(t *testing.T) {
 				Mood:        0,
 				SkillFactor: 1.0,
 			},
-			wantPts:  0.6, // 0.25 * 4 * 0.6 * 1.0
+			wantPts:  2.4, // 1.0 * 4 h * 0.6
 			wantMood: -20,
 		},
 		{
@@ -39,7 +40,7 @@ func TestResolveKlausur(t *testing.T) {
 				Mood:        100,
 				SkillFactor: 1.1,
 			},
-			wantPts:  1.1, // 0.25 * 4 * 1.0 * 1.1
+			wantPts:  4.4, // 1.0 * 4 h * 1.1
 			wantMood: -20,
 		},
 		{
@@ -49,15 +50,15 @@ func TestResolveKlausur(t *testing.T) {
 				Mood:        100,
 				SkillFactor: 1.0,
 			},
-			wantPts:  0.25,
+			wantPts:  1.0,
 			wantMood: -5,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ResolveKlausur(tt.params)
-			if got.ECTSPoints != tt.wantPts {
+			got := ResolveKlausur(tt.params, 0.5)
+			if math.Abs(got.ECTSPoints-tt.wantPts) > 1e-9 {
 				t.Errorf("points: got %.2f, want %.2f", got.ECTSPoints, tt.wantPts)
 			}
 			if got.MoodDelta != tt.wantMood {
@@ -69,13 +70,13 @@ func TestResolveKlausur(t *testing.T) {
 
 func TestResolveKlausurMoodBounds(t *testing.T) {
 	p := ECTSParams{Duration: time.Hour, Mood: 100, SkillFactor: 1.0}
-	got := ResolveKlausur(p)
+	got := ResolveKlausur(p, 0.5)
 	if got.MoodDelta != -5 {
 		t.Errorf("short shift mood cost = %d, want -5", got.MoodDelta)
 	}
 
 	p.Duration = 15 * time.Minute
-	got = ResolveKlausur(p)
+	got = ResolveKlausur(p, 0.5)
 	if got.MoodDelta != -2 {
 		t.Errorf("15-min shift mood cost = %d, want -2", got.MoodDelta)
 	}
@@ -85,8 +86,8 @@ func TestResolveKlausurSkillDefaults(t *testing.T) {
 	rested := ECTSParams{Duration: time.Hour, Mood: 100, SkillFactor: 0}     // unset
 	skilled := ECTSParams{Duration: time.Hour, Mood: 100, SkillFactor: 1.05} // buffed
 
-	base := ResolveKlausur(rested).ECTSPoints
-	buffed := ResolveKlausur(skilled).ECTSPoints
+	base := ResolveKlausur(rested, 0.5).ECTSPoints
+	buffed := ResolveKlausur(skilled, 0.5).ECTSPoints
 
 	if buffed <= base {
 		t.Errorf("skill bonus didn't increase yield: base=%.2f, buffed=%.2f", base, buffed)

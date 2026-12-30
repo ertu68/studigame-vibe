@@ -3,7 +3,6 @@ package handlers
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 
 	"modernc.org/sqlite"
@@ -18,17 +17,16 @@ var (
 	ErrNameTaken         = errors.New("name already taken in this edition")
 )
 
+// startCapital is 10 €, mirroring the column default.
+const startCapital = 1000
+
 // ActiveEditions returns all editions currently open for play.
 func ActiveEditions(db *sql.DB) (out []Edition, retErr error) {
 	rows, err := db.Query(`SELECT id, slug, name, active FROM editions WHERE active = TRUE ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			retErr = errors.Join(retErr, fmt.Errorf("close active editions: %w", err))
-		}
-	}()
+	defer closeRows(rows, &retErr)
 
 	for rows.Next() {
 		var e Edition
@@ -46,11 +44,7 @@ func ActiveSubjects(db *sql.DB, editionID int64) (out []Subject, retErr error) {
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			retErr = errors.Join(retErr, fmt.Errorf("close active subjects: %w", err))
-		}
-	}()
+	defer closeRows(rows, &retErr)
 
 	for rows.Next() {
 		var s Subject
@@ -74,21 +68,22 @@ func SubjectByID(db *sql.DB, id, editionID int64) (Subject, error) {
 	return s, err
 }
 
-// CharacterForUser loads the character a user plays in a given edition.
-func CharacterForUser(db *sql.DB, userID, editionID int64) (Character, error) {
+const characterSelect = `
+	SELECT c.id, c.user_id, c.edition_id, e.slug, e.name, c.name, c.subject_id, s.name,
+	       c.money_cents, c.container_level, c.mood, c.ects_cents, c.degrees, c.donated_cents,
+	       COALESCE(c.wg_id, 0), u.city, c.bafog_next_at, c.caffeine_until
+	FROM characters c
+	JOIN editions e ON e.id = c.edition_id
+	JOIN subjects s ON s.id = c.subject_id
+	JOIN users u ON u.id = c.user_id `
+
+func scanCharacter(row *sql.Row) (Character, error) {
 	var c Character
-	var next sql.NullString
-	var caff sql.NullString
-	err := db.QueryRow(
-		`SELECT c.id, c.user_id, c.edition_id, e.slug, c.name, c.subject_id, s.name,
-		        c.money_cents, c.container_level, c.mood, c.ects_cents, c.bafog_next_at, c.caffeine_until
-		 FROM characters c
-		 JOIN editions e ON e.id = c.edition_id
-		 JOIN subjects s ON s.id = c.subject_id
-		 WHERE c.user_id = ? AND c.edition_id = ?`, userID, editionID,
-	).Scan(&c.ID, &c.UserID, &c.EditionID, &c.EditionSlug, &c.Name,
-		&c.SubjectID, &c.SubjectName, &c.MoneyCents, &c.ContainerLevel, &c.Mood, &c.ECTSCents, &next, &caff)
-	if err == sql.ErrNoRows {
+	var next, caff sql.NullString
+	err := row.Scan(&c.ID, &c.UserID, &c.EditionID, &c.EditionSlug, &c.EditionName, &c.Name,
+		&c.SubjectID, &c.SubjectName, &c.MoneyCents, &c.ContainerLevel, &c.Mood, &c.ECTSCents,
+		&c.Degrees, &c.DonatedCents, &c.WGID, &c.City, &next, &caff)
+	if errors.Is(err, sql.ErrNoRows) {
 		return Character{}, ErrCharacterNotFound
 	}
 	c.BafogNextAt = parseNextAt(next)
@@ -96,28 +91,22 @@ func CharacterForUser(db *sql.DB, userID, editionID int64) (Character, error) {
 	return c, err
 }
 
+// CharacterForUser loads the character a user plays in a given edition.
+func CharacterForUser(db *sql.DB, userID, editionID int64) (Character, error) {
+	return scanCharacter(db.QueryRow(characterSelect+`WHERE c.user_id = ? AND c.edition_id = ?`, userID, editionID))
+}
+
 // AnyCharacterForUser returns the user's first character across all editions,
 // so the dashboard knows whether onboarding is still needed.
 func AnyCharacterForUser(db *sql.DB, userID int64) (Character, error) {
-	var c Character
-	var next sql.NullString
-	var caff sql.NullString
-	err := db.QueryRow(
-		`SELECT c.id, c.user_id, c.edition_id, e.slug, c.name, c.subject_id, s.name,
-		        c.money_cents, c.container_level, c.mood, c.ects_cents, c.bafog_next_at, c.caffeine_until
-		 FROM characters c
-		 JOIN editions e ON e.id = c.edition_id
-		 JOIN subjects s ON s.id = c.subject_id
-		 WHERE c.user_id = ?
-		 ORDER BY c.created_at LIMIT 1`, userID,
-	).Scan(&c.ID, &c.UserID, &c.EditionID, &c.EditionSlug, &c.Name,
-		&c.SubjectID, &c.SubjectName, &c.MoneyCents, &c.ContainerLevel, &c.Mood, &c.ECTSCents, &next, &caff)
-	if err == sql.ErrNoRows {
-		return Character{}, ErrCharacterNotFound
-	}
-	c.BafogNextAt = parseNextAt(next)
-	c.CaffeineUntil = parseNextAt(caff)
-	return c, err
+	return scanCharacter(db.QueryRow(characterSelect+`WHERE c.user_id = ? ORDER BY c.created_at LIMIT 1`, userID))
+}
+
+// OtherCharacter loads another player of the same edition. Banned accounts are
+// invisible.
+func OtherCharacter(db *sql.DB, id, editionID int64) (Character, error) {
+	return scanCharacter(db.QueryRow(
+		characterSelect+`WHERE c.id = ? AND c.edition_id = ? AND u.banned = FALSE`, id, editionID))
 }
 
 // CreateCharacter creates a character and books its starting capital in the
@@ -143,13 +132,8 @@ func CreateCharacter(db *sql.DB, userID int64, editionSlug string, subjectID int
 	if err != nil {
 		return Character{}, err
 	}
-	defer func() {
-		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
-			retErr = errors.Join(retErr, fmt.Errorf("rollback character creation: %w", err))
-		}
-	}()
+	defer rollback(tx, &retErr)
 
-	const startCapital = 1000 // 10 € — mirrors the column default
 	res, err := tx.Exec(
 		`INSERT INTO characters (user_id, edition_id, name, subject_id, money_cents)
 		 VALUES (?, ?, ?, ?, ?)`,
@@ -194,7 +178,7 @@ func translateCharacterConstraint(err error) error {
 	if !isUniqueViolation(err) {
 		return err
 	}
-	if strings.Contains(err.Error(), "characters.name") {
+	if strings.Contains(err.Error(), "characters.name") || strings.Contains(err.Error(), "idx_characters_name") {
 		return ErrNameTaken
 	}
 	return ErrCharacterExists

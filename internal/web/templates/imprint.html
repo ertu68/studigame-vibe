@@ -1,0 +1,10 @@
+{{define "title"}}Impressum{{end}}
+{{define "content"}}
+<div class="box"><h1>Impressum</h1><div class="in text">
+  {{if .Operator.OperatorName}}
+  <p>Angaben nach § 5 DDG:</p>
+  <p>{{.Operator.OperatorName}}<br>{{.Operator.OperatorAddress}}</p>
+  <p>E-Mail: <a href="mailto:{{.Operator.OperatorEmail}}">{{.Operator.OperatorEmail}}</a></p>
+  {{else}}<p class="bad">Entwicklungsversion: OPERATOR_NAME, OPERATOR_ADDRESS und OPERATOR_EMAIL sind nicht gesetzt.</p>{{end}}
+</div></div>
+{{end}}

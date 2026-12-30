@@ -2,8 +2,6 @@ package handlers
 
 import (
 	"database/sql"
-	"errors"
-	"fmt"
 	"time"
 
 	"studigame/internal/game"
@@ -20,11 +18,7 @@ func BuyCoffee(db *sql.DB, char Character, now time.Time) (retChar Character, re
 	if err != nil {
 		return char, err
 	}
-	defer func() {
-		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
-			retErr = errors.Join(retErr, fmt.Errorf("rollback coffee purchase: %w", err))
-		}
-	}()
+	defer rollback(tx, &retErr)
 
 	// Read the boost inside the transaction so two quick coffees both stack.
 	var current sql.NullString

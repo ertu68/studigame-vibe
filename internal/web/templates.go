@@ -2,79 +2,75 @@
 package web
 
 import (
+	"bytes"
 	"embed"
 	"fmt"
 	"html/template"
+	"io/fs"
+	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
+
+	"studigame/internal/game"
 )
 
 //go:embed all:templates all:components
 var templateFS embed.FS
 
-// Each page is parsed together with the shared layout+partials as its own
-// template set, so every page's {{define "content"}} block stays scoped to
-// that page instead of overwriting the others in a shared namespace.
-var pages = []string{
-	"landing.html",
-	"register.html",
-	"register_verify.html",
-	"verify_confirm.html",
-	"login.html",
-	"reset_request.html",
-	"reset_confirm.html",
-	"character_new.html",
-	"dashboard.html",
-	"actions.html",
-	"skills.html",
-	"klausur.html",
-	"shop.html",
+var funcs = template.FuncMap{
+	"dict":      dict,
+	"cents":     FormatCents,
+	"ects":      FormatECTS,
+	"icon":      icon,
+	"avatar":    avatar,
+	"container": container,
+	"face":      func(s string) int64 { return int64(len(s)) },
+	"rank":      func(i int) int { return i + 1 },
+	"title":     game.DegreeTitle,
 }
 
+// Each page is parsed together with the shared layout and components as its own
+// template set, so every page's "content" block stays scoped to that page.
 var pageTemplates = mustParsePages()
 
 func mustParsePages() map[string]*template.Template {
-	out := make(map[string]*template.Template, len(pages))
-	for _, page := range pages {
-		tmpl := template.New("").Funcs(template.FuncMap{
-			"dict":    dict,
-			"cents":   FormatCents,
-			"icon":    icon,
-			"percent": percentOf,
-		})
-		out[page] = template.Must(tmpl.ParseFS(templateFS,
-			"templates/layout.html",
-			"templates/partials/*.html",
-			"components/*.html",
-			"templates/"+page,
-		))
+	entries, err := fs.Glob(templateFS, "templates/*.html")
+	if err != nil {
+		panic(err)
+	}
+	out := make(map[string]*template.Template, len(entries))
+	for _, path := range entries {
+		out[strings.TrimPrefix(path, "templates/")] = template.Must(
+			template.New("").Funcs(funcs).ParseFS(templateFS, "components/*.html", path))
 	}
 	return out
 }
 
+// Render writes a page with status 200.
 func Render(w http.ResponseWriter, page string, data any) {
+	RenderStatus(w, http.StatusOK, page, data)
+}
+
+// RenderStatus renders into a buffer first, so a template error becomes a clean
+// 500 and never half a page.
+func RenderStatus(w http.ResponseWriter, status int, page string, data any) {
+	var buf bytes.Buffer
 	t, ok := pageTemplates[page]
 	if !ok {
-		http.Error(w, "unknown template: "+page, http.StatusInternalServerError)
+		slog.Error("Unknown template", "page", page)
+		http.Error(w, "interner Fehler", http.StatusInternalServerError)
+		return
+	}
+	if err := t.ExecuteTemplate(&buf, "layout", data); err != nil {
+		slog.Error("Template failed", "page", page, "error", err)
+		http.Error(w, "interner Fehler", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := t.ExecuteTemplate(w, "layout", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
-}
-
-var partialTemplates = template.Must(template.New("").Funcs(template.FuncMap{
-	"dict":  dict,
-	"cents": FormatCents,
-	"icon":  icon,
-}).ParseFS(templateFS, "templates/partials/*.html", "components/*.html"))
-
-// RenderPartial renders a standalone partial (used for htmx fragment responses).
-func RenderPartial(w http.ResponseWriter, name string, data any) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := partialTemplates.ExecuteTemplate(w, name, data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_, _ = buf.WriteTo(w)
 }
 
 // dict creates a map from a list of key-value pairs.
@@ -94,17 +90,22 @@ func dict(values ...any) (map[string]any, error) {
 	return result, nil
 }
 
-// FormatCents renders cents as German currency, e.g. 1234 -> "12,34 €".
+// FormatCents renders cents as German currency, e.g. 123456 -> "1.234,56 €".
 // It is the single formatter for money, used by Go handlers and templates.
 func FormatCents(cents int) string {
-	return fmt.Sprintf("%d,%02d \u20ac", cents/100, cents%100)
+	sign := ""
+	if cents < 0 {
+		sign, cents = "-", -cents
+	}
+	euros := strconv.Itoa(cents / 100)
+	for i := len(euros) - 3; i > 0; i -= 3 {
+		euros = euros[:i] + "." + euros[i:]
+	}
+	return fmt.Sprintf("%s%s,%02d \u20ac", sign, euros, cents%100)
 }
 
-// percentOf is part/whole as a percentage for progress bars, e.g. skill level
-// 3 of 20 -> 15. Guards against a zero whole so a template never divides by 0.
-func percentOf(part, whole int) int {
-	if whole <= 0 {
-		return 0
-	}
-	return part * 100 / whole
+// FormatECTS renders hundredths of a point in German notation, e.g. 1250 ->
+// "12,5".
+func FormatECTS(hundredths int) string {
+	return strings.Replace(strconv.FormatFloat(float64(hundredths)/100, 'f', -1, 64), ".", ",", 1)
 }

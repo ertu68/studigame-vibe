@@ -1,12 +1,15 @@
 package handlers
 
 import (
+	"crypto/subtle"
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/mail"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"studigame/internal/auth"
 	"studigame/internal/web"
@@ -15,32 +18,29 @@ import (
 func (d *Deps) RegisterForm(w http.ResponseWriter, r *http.Request) {
 	data := d.baseData(w, r)
 	data["Cities"] = auth.UniCities
+	data["NeedsInvite"] = d.Config.InviteCode != ""
 	web.Render(w, "register.html", data)
 }
 
-func (d *Deps) VerifyEmail(w http.ResponseWriter, r *http.Request) {
-	token := r.URL.Query().Get("token")
-	if token == "" {
-		slog.Warn("Verify email called without token")
-		http.Error(w, "ungültiger Link", http.StatusBadRequest)
-		return
-	}
-
-	if err := auth.VerifyEmail(d.DB, token); err != nil {
-		if errors.Is(err, auth.ErrInvalidVerifyLink) {
-			slog.Info("Email verification attempt with invalid token")
-		} else {
-			slog.Error("Email verification failed with unexpected error", "error", err)
-		}
-		data := d.baseData(w, r)
-		data["Error"] = "Link ungueltig oder abgelaufen"
-		web.Render(w, "verify_confirm.html", data)
-		return
-	}
-
-	slog.Info("Email verified successfully")
+// VerifyForm shows a button instead of spending the token right away: link
+// scanners in mail programs open every link once.
+func (d *Deps) VerifyForm(w http.ResponseWriter, r *http.Request) {
 	data := d.baseData(w, r)
-	data["Success"] = true
+	data["Token"] = r.URL.Query().Get("token")
+	web.Render(w, "verify_confirm.html", data)
+}
+
+func (d *Deps) VerifyEmail(w http.ResponseWriter, r *http.Request) {
+	data := d.baseData(w, r)
+	if err := auth.VerifyEmail(d.DB, r.FormValue("token")); err != nil {
+		if !errors.Is(err, auth.ErrInvalidVerifyLink) {
+			d.fail(w, r, err)
+			return
+		}
+		data["Error"] = "Der Link ist ungültig oder abgelaufen."
+	} else {
+		data["Done"] = true
+	}
 	web.Render(w, "verify_confirm.html", data)
 }
 
@@ -50,9 +50,17 @@ func (d *Deps) Register(w http.ResponseWriter, r *http.Request) {
 	password := r.FormValue("password")
 	city := r.FormValue("city")
 
-	if name == "" || email == "" || !slices.Contains(auth.UniCities, city) {
-		slog.Warn("Registration attempt with invalid data")
-		d.renderRegisterError(w, r, name, email, city, "bitte alle Felder ausfuellen")
+	if d.Config.InviteCode != "" &&
+		subtle.ConstantTimeCompare([]byte(strings.TrimSpace(r.FormValue("invite"))), []byte(d.Config.InviteCode)) != 1 {
+		d.renderRegisterError(w, r, name, email, city, "Der Einladungscode stimmt nicht.")
+		return
+	}
+	if name == "" || utf8.RuneCountInString(name) > 40 || !slices.Contains(auth.UniCities, city) {
+		d.renderRegisterError(w, r, name, email, city, "Bitte alle Felder ausfüllen.")
+		return
+	}
+	if addr, err := mail.ParseAddress(email); err != nil || addr.Address != email || len(email) > 254 {
+		d.renderRegisterError(w, r, name, email, city, "Diese E-Mail-Adresse ist ungültig.")
 		return
 	}
 	if msg := auth.PasswordProblem(password); msg != "" {
@@ -64,36 +72,43 @@ func (d *Deps) Register(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, auth.ErrEmailTaken) {
 			slog.Info("Registration attempt with existing email")
-			d.renderRegisterError(w, r, name, email, city, "diese E-Mail ist bereits registriert")
+			d.renderRegisterError(w, r, name, email, city, "Diese E-Mail ist bereits registriert.")
 			return
 		}
-		slog.Error("Registration failed with unexpected error", "error", err)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
+		d.fail(w, r, err)
 		return
 	}
 
-	// Send verification email instead of auto-login
-	if err := auth.RequestEmailVerification(d.DB, d.Mailer, d.Config.SiteDomain, userID, email, time.Hour); err != nil {
-		slog.Error("Failed to send verification email", "error", err, "userID", userID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-
-	slog.Info("User registered, verification email sent", "userID", userID)
 	data := d.baseData(w, r)
 	data["Email"] = email
+	if err := auth.RequestEmailVerification(d.DB, d.Mailer, d.Config.BaseURL(), userID, email, time.Hour); err != nil {
+		// The account exists, so the page with the resend button is the way out.
+		slog.Error("Failed to send verification email", "error", err, "userID", userID)
+		data["Error"] = "Die Mail ging nicht raus. Warte eine Minute und fordere sie neu an."
+	} else {
+		slog.Info("User registered", "userID", userID)
+	}
 	web.Render(w, "register_verify.html", data)
+}
+
+// inBackground runs a job that talks to the mail server. The answer to the
+// visitor must not depend on it: a slower response would reveal that an
+// account exists.
+func (d *Deps) inBackground(what string, job func() error) {
+	go func() {
+		if err := job(); err != nil {
+			slog.Error("Background job failed", "job", what, "error", err)
+		}
+	}()
 }
 
 // ResendVerification mails a fresh confirmation link. The answer is the same
 // whether or not the address belongs to an unverified account.
 func (d *Deps) ResendVerification(w http.ResponseWriter, r *http.Request) {
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
-	if err := auth.ResendVerification(d.DB, d.Mailer, d.Config.SiteDomain, email, time.Hour); err != nil {
-		slog.Error("Resend verification failed", "error", err)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
+	d.inBackground("resend verification", func() error {
+		return auth.ResendVerification(d.DB, d.Mailer, d.Config.BaseURL(), email, time.Hour)
+	})
 	data := d.baseData(w, r)
 	data["Email"] = email
 	web.Render(w, "register_verify.html", data)
@@ -105,6 +120,7 @@ func (d *Deps) renderRegisterError(w http.ResponseWriter, r *http.Request, name,
 	data["Email"] = email
 	data["City"] = city
 	data["Cities"] = auth.UniCities
+	data["NeedsInvite"] = d.Config.InviteCode != ""
 	data["Error"] = msg
 	web.Render(w, "register.html", data)
 }
@@ -124,23 +140,30 @@ func (d *Deps) Login(w http.ResponseWriter, r *http.Request) {
 			data := d.baseData(w, r)
 			data["Email"] = email
 			data["Unverified"] = true
-			data["Error"] = "bitte bestätige zuerst deine E-Mail"
+			data["Error"] = "Bitte bestätige zuerst deine E-Mail."
 			web.Render(w, "login.html", data)
 			return
 		}
-		if errors.Is(err, auth.ErrInvalidLogin) {
+		if errors.Is(err, auth.ErrInvalidLogin) || errors.Is(err, auth.ErrBanned) {
 			slog.Info("Failed login attempt")
 		} else {
 			slog.Error("Authentication failed with unexpected error", "error", err)
 		}
 		data := d.baseData(w, r)
 		data["Email"] = email
-		data["Error"] = "E-Mail oder Passwort falsch"
+		data["Error"] = "E-Mail oder Passwort falsch."
+		if errors.Is(err, auth.ErrBanned) {
+			data["Error"] = "Dieses Konto ist gesperrt. Fragen dazu an die Adresse im Impressum."
+		}
 		web.Render(w, "login.html", data)
 		return
 	}
-	slog.Info("User logged in successfully", "userID", userID)
-	d.startSession(w, r, userID)
+	rawToken, err := d.Sessions.Create(userID)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	auth.SetSessionCookie(w, rawToken, d.Config.Production)
 	http.Redirect(w, r, "/dashboard", http.StatusSeeOther)
 }
 
@@ -152,19 +175,7 @@ func (d *Deps) Logout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	auth.ClearSessionCookie(w, d.Config.Production)
-	slog.Info("User logged out")
 	http.Redirect(w, r, "/", http.StatusSeeOther)
-}
-
-func (d *Deps) startSession(w http.ResponseWriter, r *http.Request, userID int64) {
-	rawToken, err := d.Sessions.Create(userID)
-	if err != nil {
-		slog.Error("Failed to create session", "error", err, "userID", userID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-	auth.SetSessionCookie(w, rawToken, d.Config.Production)
-	slog.Info("Session started", "userID", userID)
 }
 
 func (d *Deps) ResetPasswordRequestForm(w http.ResponseWriter, r *http.Request) {
@@ -174,12 +185,9 @@ func (d *Deps) ResetPasswordRequestForm(w http.ResponseWriter, r *http.Request) 
 func (d *Deps) ResetPasswordRequest(w http.ResponseWriter, r *http.Request) {
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 	ttl := time.Duration(d.Config.ResetTokenTTLMin) * time.Minute
-	if err := auth.RequestPasswordReset(d.DB, d.Mailer, d.Config.SiteDomain, email, ttl); err != nil {
-		slog.Error("Password reset request failed", "error", err)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
-	}
-	slog.Info("Password reset requested")
+	d.inBackground("password reset", func() error {
+		return auth.RequestPasswordReset(d.DB, d.Mailer, d.Config.BaseURL(), email, ttl)
+	})
 	data := d.baseData(w, r)
 	data["Sent"] = true
 	web.Render(w, "reset_request.html", data)
@@ -212,7 +220,7 @@ func (d *Deps) ResetPasswordConfirm(w http.ResponseWriter, r *http.Request) {
 		}
 		data := d.baseData(w, r)
 		data["Token"] = token
-		data["Error"] = "Link ungueltig oder abgelaufen"
+		data["Error"] = "Der Link ist ungültig oder abgelaufen."
 		web.Render(w, "reset_confirm.html", data)
 		return
 	}

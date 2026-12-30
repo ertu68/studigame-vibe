@@ -1,0 +1,30 @@
+{{define "title"}}Datenschutz{{end}}
+{{define "content"}}
+<div class="box"><h1>Datenschutzerklärung</h1><div class="in text">
+  <h2>Wer verantwortlich ist</h2>
+  <p>{{.Operator.OperatorName}}, {{.Operator.OperatorAddress}}, <a href="mailto:{{.Operator.OperatorEmail}}">{{.Operator.OperatorEmail}}</a></p>
+  <h2>Was gespeichert wird und warum</h2>
+  <ul>
+    <li><b>Konto:</b> Spielername, E-Mail-Adresse, Passwort (nur als Hash), Heimatstadt, Zeitpunkt der Anmeldung. Nötig, damit du spielen und dein Passwort zurücksetzen kannst (Art. 6 Abs. 1 lit. b DSGVO).</li>
+    <li><b>Spielstand:</b> Figur, Aktionen, Buchungen, WG, Notenvergleiche. Ebenfalls Art. 6 Abs. 1 lit. b DSGVO.</li>
+    <li><b>Nachrichten:</b> Private Nachrichten und WG-Zettel. Meldest du eine Nachricht, wird ihr Text zur Prüfung an den Betreiber übermittelt (Art. 6 Abs. 1 lit. f DSGVO, Schutz vor Missbrauch).</li>
+    <li><b>IP-Adresse:</b> Sie wird kurz im Arbeitsspeicher gehalten, um massenhafte Anfragen zu bremsen (Art. 6 Abs. 1 lit. f DSGVO). Die Spielsoftware schreibt sie nicht in Protokolle.</li>
+  </ul>
+  <h2>Was andere sehen</h2>
+  <p>Eingeloggte Spielerinnen und Spieler sehen Spielername, Heimatstadt, Fach, Punkte, WG, Wohnung, Spenden und Bilanz der Notenvergleiche. Nie die E-Mail-Adresse.</p>
+  <h2>Wie lange</h2>
+  <ul>
+    <li>Unbestätigte Konten: 7 Tage</li>
+    <li>Ereignisse im Spiel: 30 Tage</li>
+    <li>Nachrichten: 90 Tage</li>
+    <li>Meldungen: 180 Tage</li>
+    <li>Alles andere, bis du den Account löschst. Das geht jederzeit unter „Konto“ und wirkt sofort. In Sicherungskopien bleiben die Daten, bis diese ablaufen.</li>
+  </ul>
+  <h2>Cookies</h2>
+  <p>Zwei technisch notwendige Cookies: eines für die Anmeldung (30 Tage), eines zum Schutz der Formulare (bis der Browser schließt). Dazu merkt sich der Browser lokal das helle oder dunkle Farbschema. Kein Tracking, keine Werbung, keine eingebundenen Dienste anderer Anbieter.</p>
+  <h2>Wer die Daten verarbeitet</h2>
+  <p>Server: {{.Operator.HostingProvider}}. Mailversand: {{.Operator.MailProvider}}. Eine Weitergabe darüber hinaus findet nicht statt.</p>
+  <h2>Deine Rechte</h2>
+  <p>Auskunft, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit und Widerspruch. Eine Mail genügt. Du kannst dich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren.</p>
+</div></div>
+{{end}}

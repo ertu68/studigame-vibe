@@ -1,39 +1,17 @@
+{{define "title"}}Anmelden{{end}}
 {{define "content"}}
-<div class="max-w-md mx-auto py-12">
-  <div class="card">
-    <h1 class="text-2xl font-display text-ink mb-6">Login</h1>
-
-    <form method="post" action="/login">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
-
-      {{template "form_field" dict "Type" "email" "Name" "email" "Label"
-      "E-Mail" "Value" .Email "Required" true}} {{template "form_field" dict
-      "Type" "password" "Name" "password" "Label" "Passwort" "Required" true}}
-      {{template "button" dict "Type" "submit" "Text" "Login"}}
+<div class="narrow">{{template "error" .}}
+<div class="box">
+  <h1>Anmelden</h1>
+  <div class="in">
+    {{if .Unverified}}<form method="post" action="/verify/resend">{{template "csrf" .CSRFToken}}<input type="hidden" name="email" value="{{.Email}}"><button class="btn plain">Bestätigungsmail erneut senden</button></form>{{end}}
+    <form method="post" action="/login">{{template "csrf" .CSRFToken}}
+      {{template "field" dict "Name" "email" "Label" "E-Mail" "Type" "email" "Value" .Email "Auto" "email"}}
+      {{template "field" dict "Name" "password" "Label" "Passwort" "Type" "password" "Value" "" "Auto" "current-password"}}
+      <button class="btn">Anmelden</button>
     </form>
-
-    {{if .Unverified}}
-    <form method="post" action="/verify/resend" class="mt-4 text-center">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
-      <input type="hidden" name="email" value="{{.Email}}" />
-      <button type="submit" class="text-primary hover:text-primary-hover">Bestätigungsmail erneut senden</button>
-    </form>
-    {{end}}
-
-    <div class="mt-4 text-center">
-      <p>
-        <a
-          href="/reset-password"
-          class="text-primary hover:text-primary-hover"
-          >Passwort vergessen?</a
-        >
-      </p>
-      <p class="mt-2">
-        <a href="/register" class="text-primary hover:text-primary-hover"
-          >Noch keinen Account? Registrieren</a
-        >
-      </p>
-    </div>
+    <p class="small"><a href="/reset-password">Passwort vergessen?</a></p>
+    <p class="small"><a href="/register">Noch kein Konto? Einschreiben</a></p>
   </div>
-</div>
+</div></div>
 {{end}}

@@ -160,7 +160,7 @@ func tokenFromLink(t *testing.T, body string) string {
 	if i < 0 {
 		t.Fatalf("no token in body: %q", body)
 	}
-	return body[i+len(marker):]
+	return strings.Fields(body[i+len(marker):])[0]
 }
 
 func TestNewMailer(t *testing.T) {
@@ -327,5 +327,28 @@ func TestExpiredResetTokenIsBurned(t *testing.T) {
 	}
 	if n != 0 {
 		t.Fatal("expired token should be deleted")
+	}
+}
+
+func TestPasswordResetThrottledAndRevokedByChange(t *testing.T) {
+	conn := testDB(t)
+	id, err := Register(conn, "Rita", "rita@example.com", "hunter22", "Köln")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first, second fakeMailer
+	for _, m := range []*fakeMailer{&first, &second} {
+		if err := RequestPasswordReset(conn, m, "example.invalid", "rita@example.com", time.Hour); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if first.body == "" || second.body != "" {
+		t.Fatalf("want one mail, got %q and %q", first.body, second.body)
+	}
+	if err := ChangePassword(conn, id, "hunter33"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ResetPassword(conn, tokenFromLink(t, first.body), "evil1234"); err != ErrInvalidResetLink {
+		t.Fatalf("old link still works: %v", err)
 	}
 }

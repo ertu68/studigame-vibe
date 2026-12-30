@@ -1,0 +1,126 @@
+{{define "layout"}}<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Browsergame über das Studentenleben: Flaschen sammeln, ECTS jagen, in WGs wohnen.">
+  <meta name="theme-color" content="#24452f">
+  {{if .BusyRefresh}}<noscript><meta http-equiv="refresh" content="{{.BusyRefresh}}"></noscript>{{end}}
+  <title>{{template "title" .}} – {{.SiteName}}</title>
+  <link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script src="/static/js/theme.js"></script>
+  <script defer src="/static/js/game.js"></script>
+</head>
+<body>
+<div class="page">
+  <header class="head">
+    <a href="/">{{.SiteName}}</a>
+    <small>Studistadt, irgendwo zwischen Mensa und Mahnung</small>
+    <button type="button" class="theme" data-theme-toggle aria-pressed="false" aria-label="Dunkles Farbschema">
+      <span class="to-dark">{{icon "moon"}}</span><span class="to-light">{{icon "sun"}}</span>
+    </button>
+  </header>
+  {{if .Me}}
+  <div class="frame">
+    <div class="side">
+      {{template "status" .}}
+      <nav aria-label="Hauptmenü"><ul class="menu">
+        {{template "nav" dict "Path" .ActivePath "To" "/dashboard" "Icon" "house" "Text" "Übersicht"}}
+        {{template "nav" dict "Path" .ActivePath "To" "/actions" "Icon" "recycle" "Text" "Arbeiten"}}
+        {{template "nav" dict "Path" .ActivePath "To" "/klausur" "Icon" "graduation-cap" "Text" "Studium"}}
+        {{template "nav" dict "Path" .ActivePath "To" "/wg" "Icon" "door" "Text" "WG"}}
+        {{template "nav_rest" .}}
+      </ul></nav>
+    </div>
+    <main>
+      {{range .Notices}}<div class="notice" role="status">{{with .Title}}<b>{{.}}</b>{{end}}{{.Detail}}</div>{{end}}
+      {{template "content" .}}
+    </main>
+  </div>
+  <nav class="dock" aria-label="Schnellmenü">
+    {{template "dock" dict "Path" .ActivePath "To" "/dashboard" "Icon" "house" "Text" "Übersicht"}}
+    {{template "dock" dict "Path" .ActivePath "To" "/actions" "Icon" "recycle" "Text" "Arbeiten"}}
+    {{template "dock" dict "Path" .ActivePath "To" "/klausur" "Icon" "graduation-cap" "Text" "Studium"}}
+    {{template "dock" dict "Path" .ActivePath "To" "/wg" "Icon" "door" "Text" "WG"}}
+    <details><summary>{{icon "menu"}}Mehr{{if .Unread}}<span class="count">{{.Unread}}</span>{{end}}</summary>
+      <ul class="menu">{{template "nav_rest" .}}</ul>
+    </details>
+  </nav>
+  {{else}}
+  <main>{{template "content" .}}</main>
+  {{end}}
+  <footer class="foot">
+    <a href="/hilfe">Hilfe</a> <a href="/impressum">Impressum</a> <a href="/datenschutz">Datenschutz</a>
+    <span>Im Geist der Browsergames von 2007. Keine Verbindung zu Farbflut Entertainment.</span>
+  </footer>
+</div>
+</body>
+</html>
+{{end}}
+
+{{define "nav"}}<li><a href="{{.To}}" {{if eq .Path .To}}aria-current="page"{{end}}>{{icon .Icon}}{{.Text}}{{if .Count}}<span class="count">{{.Count}}</span>{{end}}</a></li>{{end}}
+{{define "dock"}}<a href="{{.To}}" {{if eq .Path .To}}aria-current="page"{{end}}>{{icon .Icon}}{{.Text}}</a>{{end}}
+
+{{define "nav_rest"}}
+{{template "nav" dict "Path" .ActivePath "To" "/skills" "Icon" "brain" "Text" "Weiterbildung"}}
+{{template "nav" dict "Path" .ActivePath "To" "/shop" "Icon" "shopping-cart" "Text" "Shop"}}
+{{template "nav" dict "Path" .ActivePath "To" "/post" "Icon" "mail" "Text" "Post" "Count" .Unread}}
+{{template "nav" dict "Path" .ActivePath "To" "/highscore" "Icon" "trophy" "Text" "Highscore"}}
+{{template "nav" dict "Path" .ActivePath "To" "/kasse" "Icon" "wallet" "Text" "Kontoauszug"}}
+{{template "nav" dict "Path" .ActivePath "To" "/konto" "Icon" "settings" "Text" "Konto"}}
+<li><form method="post" action="/logout">{{template "csrf" .CSRFToken}}<button type="submit">{{icon "log-out"}}Abmelden</button></form></li>
+{{end}}
+
+{{define "status"}}
+<div class="status">
+  {{avatar .Me.ID .Me.SubjectName}}
+  <div class="who"><b><a href="/spieler/{{.Me.ID}}">{{.Me.Name}}</a></b><br>{{with .Me.Title}}{{.}}, {{end}}{{.Me.SubjectName}}</div>
+  <dl>
+    <dt>Kasse</dt><dd {{if not .Room}}class="bad"{{end}}>{{cents .Me.MoneyCents}}</dd>
+    <dt class="extra">Behälter</dt><dd class="extra">{{cents .Capacity}}</dd>
+    <dt>Laune</dt><dd>{{.Me.Mood}} %</dd>
+    <dt>{{.Me.Semester}}. Sem.</dt><dd>{{ects .Me.ECTSCents}} ECTS</dd>
+  </dl>
+  {{if .BusyWith}}<a class="busy" href="{{if eq .Open.Kind "klausur"}}/klausur{{else}}/actions{{end}}">{{.BusyWith}}: <span data-left="{{.BusyRefresh}}" data-reload>{{.BusyLeft}}</span></a>{{end}}
+</div>
+{{end}}
+
+{{define "csrf"}}<input type="hidden" name="csrf_token" value="{{.}}">{{end}}
+
+{{define "person"}}<a href="/spieler/{{.ID}}">{{.Name}}</a>{{with title .Degrees}} <span class="small">({{.}})</span>{{end}}{{end}}
+
+{{define "running"}}
+<div class="box">
+  <h1>{{.BusyWith}}</h1>
+  <div class="in">
+    <p class="clock" data-left="{{.BusyRefresh}}">{{.BusyLeft}}</p>
+    <p class="soft">Fertig um {{.BusyBack}}. Das Ergebnis steht erst fest, wenn die Zeit um ist. Du kannst die Seite schließen.</p>
+    <details><summary>Abbrechen</summary>
+      <form method="post" action="/actions/abort">{{template "csrf" .CSRFToken}}
+        <button class="btn danger">Ohne Ergebnis abbrechen</button>
+      </form>
+    </details>
+  </div>
+</div>
+{{end}}
+
+{{define "subjects"}}
+<fieldset class="options">
+  <legend>Studienfach</legend>
+  {{range $i, $s := .Subjects}}
+  <label><input type="radio" name="subject" value="{{$s.ID}}" required {{if eq $i 0}}checked{{end}}>{{$s.Name}}<span>{{index $.Perks $s.Name}}</span></label>
+  {{end}}
+</fieldset>
+{{end}}
+
+{{define "field"}}
+<div class="field">
+  <label for="{{.Name}}">{{.Label}}</label>
+  <input id="{{.Name}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}" {{with .Auto}}autocomplete="{{.}}"{{end}} {{with .Max}}maxlength="{{.}}"{{end}} required>
+  {{with .Help}}<small>{{.}}</small>{{end}}
+</div>
+{{end}}
+
+{{define "error"}}{{with .Error}}<div class="notice error" role="alert">{{.}}</div>{{end}}{{end}}

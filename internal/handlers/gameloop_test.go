@@ -42,24 +42,7 @@ func newGameLoopServer(t *testing.T) *gameLoopServer {
 		Roll:     func() float64 { return 0.5 },
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /login", gs.deps.LoginForm)
-	mux.HandleFunc("POST /login", RequireCSRF(gs.deps.Login))
-	mux.HandleFunc("GET /character/new", gs.deps.RequireAuth(gs.deps.CharacterNewForm))
-	mux.HandleFunc("POST /character/new", RequireCSRF(gs.deps.RequireAuth(gs.deps.CharacterNew)))
-	mux.HandleFunc("GET /dashboard", gs.deps.RequireAuth(gs.deps.Dashboard))
-	mux.HandleFunc("GET /actions", gs.deps.RequireAuth(gs.deps.Actions))
-	mux.HandleFunc("POST /actions/collect", RequireCSRF(gs.deps.RequireAuth(gs.deps.Collect)))
-	mux.HandleFunc("POST /actions/job", RequireCSRF(gs.deps.RequireAuth(gs.deps.Job)))
-	mux.HandleFunc("POST /actions/crime", RequireCSRF(gs.deps.RequireAuth(gs.deps.Crime)))
-	mux.HandleFunc("POST /actions/upgrade-container", RequireCSRF(gs.deps.RequireAuth(gs.deps.ContainerUpgrade)))
-	mux.HandleFunc("GET /skills", gs.deps.RequireAuth(gs.deps.Skills))
-	mux.HandleFunc("POST /skills/train", RequireCSRF(gs.deps.RequireAuth(gs.deps.TrainSkill)))
-	mux.HandleFunc("POST /skills/cancel", RequireCSRF(gs.deps.RequireAuth(gs.deps.CancelSkill)))
-	mux.HandleFunc("POST /bafog/toggle", RequireCSRF(gs.deps.RequireAuth(gs.deps.Bafog)))
-	mux.HandleFunc("POST /kiosk/coffee", RequireCSRF(gs.deps.RequireAuth(gs.deps.Coffee)))
-
-	gs.server = httptest.NewServer(mux)
+	gs.server = httptest.NewServer(gs.deps.Routes())
 	t.Cleanup(gs.server.Close)
 
 	jar, err := cookiejar.New(nil)
@@ -176,11 +159,11 @@ func TestGameLoop(t *testing.T) {
 	}
 
 	// Start a one hour shift.
-	resp, body = gs.post("/actions/collect", url.Values{"duration": {"3600"}})
+	resp, body = gs.post("/actions/start", url.Values{"kind": {"collect"}, "duration": {"3600"}})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("start collect: status %d", resp.StatusCode)
 	}
-	if !strings.Contains(body, "Unterwegs") {
+	if !strings.Contains(body, "Fertig um") {
 		t.Fatalf("expected a running shift: %q", truncate(body))
 	}
 
@@ -194,12 +177,8 @@ func TestGameLoop(t *testing.T) {
 		t.Fatalf("expected remaining time: %q", truncate(body))
 	}
 
-	// The remaining time counts down live in the browser (Alpine). The
-	// component lives in a 'self'-served file because the CSP forbids inline
-	// scripts.
-	if !strings.Contains(body, `<script src="/static/js/actions.js"></script>`) ||
-		!strings.Contains(body, `x-data="countdown('2026-08-26T09:00:00Z')"`) ||
-		!strings.Contains(body, `data-ends-at="2026-08-26T09:00:00Z"`) {
+	// The countdown gets the seconds left, not a timestamp.
+	if !strings.Contains(body, `data-left="1801"`) {
 		t.Fatalf("expected a live countdown: %q", truncate(body))
 	}
 
@@ -258,22 +237,22 @@ func TestSkillLoop(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /skills: status %d", resp.StatusCode)
 	}
-	for _, want := range []string{"Lerneffizienz", "Auftreten", "Konzentration", "10,00 €", "Weiterbildung"} {
+	for _, want := range []string{"Pfandblick", "Auftreten", "Konzentration", "10,00 €", "Weiterbildung"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("skills page missing %q: %q", want, truncate(body))
 		}
 	}
 
-	// Training Lerneffizienz consumes the whole 10 € start capital and, being
+	// Training Pfandblick consumes the whole 10 € start capital and, being
 	// a POST, lands (after redirect) on the running-training view.
 	resp, body = gs.post("/skills/train", url.Values{"skill": {"geschicklichkeit"}})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("train: status %d", resp.StatusCode)
 	}
-	if !strings.Contains(body, "Weiterbildung läuft") {
+	if !strings.Contains(body, "Läuft neben Arbeit und Studium") {
 		t.Fatalf("expected a running training: %q", truncate(body))
 	}
-	if !strings.Contains(body, `x-data="countdown(`) {
+	if !strings.Contains(body, `data-left="`) {
 		t.Fatalf("expected a live training countdown: %q", truncate(body))
 	}
 
@@ -283,20 +262,11 @@ func TestSkillLoop(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /skills after resolve: status %d", resp.StatusCode)
 	}
-	if strings.Contains(body, "Weiterbildung läuft") {
+	if strings.Contains(body, "Läuft neben Arbeit und Studium") {
 		t.Fatalf("training still running after completion: %q", truncate(body))
 	}
-	if !strings.Contains(body, "1/20") {
-		t.Fatalf("expected Lerneffizienz level 1/20: %q", truncate(body))
-	}
-
-	// The dashboard "Dein Stand" card shows the learned skill level.
-	resp, body = gs.get("/dashboard")
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET /dashboard: status %d", resp.StatusCode)
-	}
-	if !strings.Contains(body, "Lerneffizienz") || !strings.Contains(body, "1/20") {
-		t.Fatalf("dashboard missing skill in overview: %q", truncate(body))
+	if !strings.Contains(body, "Stufe 1 von 20") {
+		t.Fatalf("expected Pfandblick level 1 of 20: %q", truncate(body))
 	}
 }
 
@@ -328,7 +298,7 @@ func TestGameLoopUpgrade(t *testing.T) {
 
 	// Fresh character has 10 €, the first upgrade costs 20 €: button disabled.
 	_, body := gs.get("/dashboard")
-	if !strings.Contains(body, "Aufrüsten für 20,00 €") {
+	if !strings.Contains(body, "Jutebeutel kaufen, 20,00 €") {
 		t.Fatalf("dashboard missing upgrade price: %q", truncate(body))
 	}
 	if !strings.Contains(body, "disabled") {
@@ -373,9 +343,9 @@ func TestGameLoopJob(t *testing.T) {
 		t.Fatalf("actions hub missing an action: %q", truncate(body))
 	}
 
-	gs.post("/actions/job", url.Values{"duration": {"3600"}})
+	gs.post("/actions/start", url.Values{"kind": {"job"}, "duration": {"3600"}})
 	_, body = gs.get("/actions")
-	if !strings.Contains(body, "Unterwegs") {
+	if !strings.Contains(body, "Fertig um") {
 		t.Fatalf("expected a running job: %q", truncate(body))
 	}
 
@@ -384,13 +354,13 @@ func TestGameLoopJob(t *testing.T) {
 	if !strings.Contains(body, "Werkstudenten-Job erledigt") {
 		t.Fatalf("expected the job payout: %q", truncate(body))
 	}
-	if !strings.Contains(body, "8,00 € verdient") {
+	if !strings.Contains(body, "9,90 € verdient") {
 		t.Fatalf("expected the job wage: %q", truncate(body))
 	}
 
-	// 10 € start capital plus 8 € wage.
+	// 10 € start capital plus 9,90 € wage.
 	_, body = gs.get("/dashboard")
-	if !strings.Contains(body, "18,00 €") {
+	if !strings.Contains(body, "19,90 €") {
 		t.Fatalf("dashboard missing new balance: %q", truncate(body))
 	}
 }
@@ -415,7 +385,7 @@ func TestBafogLoop(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("apply: status %d", resp.StatusCode)
 	}
-	if !strings.Contains(body, "Dein Bescheid läuft") {
+	if !strings.Contains(body, "Bewilligt") {
 		t.Fatalf("expected running BAföG after applying: %q", truncate(body))
 	}
 
@@ -433,10 +403,13 @@ func TestBafogLoop(t *testing.T) {
 		t.Fatalf("expected the BAföG payout: %q", truncate(body))
 	}
 
-	// Reload no longer shows the payout summary.
+	// Reload no longer shows the notice; the entry stays in the event log.
 	_, body = gs.get("/dashboard")
-	if strings.Contains(body, "BAföG eingegangen") {
-		t.Fatalf("payout shown twice: %q", truncate(body))
+	if strings.Contains(body, `role="status"`) {
+		t.Fatalf("payout notice shown twice: %q", truncate(body))
+	}
+	if strings.Count(body, "BAföG eingegangen") != 1 {
+		t.Fatalf("payout missing in the log: %q", truncate(body))
 	}
 }
 
@@ -448,9 +421,9 @@ func TestCoffeeLoop(t *testing.T) {
 	gs.post("/character/new", url.Values{"subject": {gs.subjectID("Informatik")}, "name": {"Nora"}})
 
 	// Fresh character: the kiosk offers a coffee (1000 ct start covers it).
-	_, body := gs.get("/dashboard")
+	_, body := gs.get("/skills")
 	if !strings.Contains(body, "Campus-Kiosk") {
-		t.Fatalf("dashboard missing kiosk: %q", truncate(body))
+		t.Fatalf("page missing kiosk: %q", truncate(body))
 	}
 
 	// Buy: the boost turns active.
@@ -458,14 +431,14 @@ func TestCoffeeLoop(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("buy: status %d", resp.StatusCode)
 	}
-	if !strings.Contains(body, "Der Kaffee wirkt noch") {
+	if !strings.Contains(body, "Der Kaffee wirkt bis") {
 		t.Fatalf("expected active boost after buying: %q", truncate(body))
 	}
 
 	// After the window the boost has run out and the offer is back.
 	gs.now = gs.now.Add(3 * time.Hour)
-	_, body = gs.get("/dashboard")
-	if strings.Contains(body, "Der Kaffee wirkt noch") {
+	_, body = gs.get("/skills")
+	if strings.Contains(body, "Der Kaffee wirkt bis") {
 		t.Fatalf("boost should have expired: %q", truncate(body))
 	}
 	if !strings.Contains(body, "halbiert") {
@@ -488,9 +461,9 @@ func TestCrimeLoop(t *testing.T) {
 
 	// Start an hour-long shift (roll is fixed at 0.5 -> always a clean payout).
 	// The client follows the redirect, so post returns the landing page.
-	gs.post("/actions/crime", url.Values{"duration": {"3600"}})
+	gs.post("/actions/start", url.Values{"kind": {"crime"}, "duration": {"3600"}})
 	_, body = gs.get("/actions")
-	if !strings.Contains(body, "Du schreibst nebenbei eine Hausarbeit") {
+	if !strings.Contains(body, "Nebenverdienst: ") {
 		t.Fatalf("expected running crime shift: %q", truncate(body))
 	}
 

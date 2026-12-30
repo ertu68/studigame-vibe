@@ -5,12 +5,22 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
+	"studigame/internal/game"
 	"studigame/internal/web"
 )
+
+const nameRules = "3 bis 20 Zeichen: Buchstaben, Ziffern, Leerzeichen, Punkt, Binde- und Unterstrich."
+
+// namePattern keeps names readable: no control characters, no invisible tricks,
+// a letter or digit at both ends.
+var namePattern = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,18}[\p{L}\p{N}]$`)
+
+// validName is used for characters and WGs alike.
+func validName(name string) bool { return namePattern.MatchString(name) }
 
 // CharacterNewForm shows the Studienfach picker and name field for onboarding.
 func (d *Deps) CharacterNewForm(u *user, w http.ResponseWriter, r *http.Request) {
@@ -18,7 +28,11 @@ func (d *Deps) CharacterNewForm(u *user, w http.ResponseWriter, r *http.Request)
 		http.Redirect(w, r, "/dashboard", http.StatusSeeOther)
 		return
 	}
-	d.renderCharacterForm(w, r, u.Name, "")
+	name := u.Name
+	if !validName(name) {
+		name = ""
+	}
+	d.renderCharacterForm(w, r, name, "")
 }
 
 // CharacterNew creates the character and drops the player on the dashboard.
@@ -26,8 +40,8 @@ func (d *Deps) CharacterNew(u *user, w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.FormValue("name"))
 	subjectID, err := strconv.ParseInt(r.FormValue("subject"), 10, 64)
 
-	if n := utf8.RuneCountInString(name); n < 3 || n > 20 {
-		d.renderCharacterForm(w, r, name, "Der Name braucht 3 bis 20 Zeichen.")
+	if !validName(name) {
+		d.renderCharacterForm(w, r, name, nameRules)
 		return
 	}
 	if err != nil {
@@ -56,8 +70,7 @@ func (d *Deps) CharacterNew(u *user, w http.ResponseWriter, r *http.Request) {
 		d.renderCharacterForm(w, r, name, "Dieses Studienfach gibt es hier nicht.")
 		return
 	case err != nil:
-		slog.Error("Character creation failed", "error", err, "userID", u.ID)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
+		d.fail(w, r, err)
 		return
 	}
 
@@ -79,26 +92,24 @@ func activeEditionSlug(db *sql.DB) (string, error) {
 
 func (d *Deps) renderCharacterForm(w http.ResponseWriter, r *http.Request, name, msg string) {
 	editions, err := ActiveEditions(d.DB)
-	if err != nil {
-		slog.Error("Failed to load editions", "error", err)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
-		return
+	if err == nil && len(editions) == 0 {
+		err = ErrEditionNotFound
 	}
-	if len(editions) == 0 {
-		slog.Error("no active edition")
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
+	if err != nil {
+		d.fail(w, r, err)
 		return
 	}
 	edition := editions[0]
 	subjects, err := ActiveSubjects(d.DB, edition.ID)
 	if err != nil {
-		slog.Error("Failed to load subjects", "error", err)
-		http.Error(w, "interner Fehler", http.StatusInternalServerError)
+		d.fail(w, r, err)
 		return
 	}
 	data := d.baseData(w, r)
 	data["Edition"] = edition
 	data["Subjects"] = subjects
+	data["Perks"] = game.SubjectPerks
+	data["NameRules"] = nameRules
 	data["Name"] = name
 	data["Error"] = msg
 	web.Render(w, "character_new.html", data)

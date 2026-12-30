@@ -11,8 +11,11 @@ import (
 	"studigame/internal/web"
 )
 
+// testDB opens a fresh database. Every test has its own, so they all run in
+// parallel.
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
+	t.Parallel()
 	conn, err := db.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
@@ -168,23 +171,6 @@ func TestActiveSubjects(t *testing.T) {
 	}
 }
 
-func TestFillPercent(t *testing.T) {
-	tests := []struct {
-		cents, capacity, want int
-	}{
-		{0, 500, 0},
-		{250, 500, 50},
-		{500, 500, 100},
-		{900, 500, 100}, // capped, overflow is charity's problem
-		{100, 0, 0},     // no container yet
-	}
-	for _, tt := range tests {
-		if got := fillPercent(tt.cents, tt.capacity); got != tt.want {
-			t.Errorf("fillPercent(%d, %d) = %d, want %d", tt.cents, tt.capacity, got, tt.want)
-		}
-	}
-}
-
 func TestFormatCents(t *testing.T) {
 	tests := []struct {
 		cents int
@@ -193,7 +179,8 @@ func TestFormatCents(t *testing.T) {
 		{0, "0,00 €"},
 		{5, "0,05 €"},
 		{1000, "10,00 €"},
-		{123456, "1234,56 €"},
+		{123456, "1.234,56 €"},
+		{-123456789, "-1.234.567,89 €"},
 	}
 	for _, tt := range tests {
 		if got := web.FormatCents(tt.cents); got != tt.want {

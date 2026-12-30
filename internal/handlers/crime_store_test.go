@@ -19,7 +19,7 @@ func TestCrimeCleanPayout(t *testing.T) {
 	}
 	char.MoneyCents = 0
 
-	if err := StartCrime(conn, char, time.Hour, start); err != nil {
+	if err := StartAction(conn, char, "crime", time.Hour, start); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	summary, err := ResolveDueAction(conn, char, start.Add(time.Hour), 0.5)
@@ -46,7 +46,7 @@ func TestCrimeCaughtPayout(t *testing.T) {
 	}
 	char.MoneyCents = 0
 
-	if err := StartCrime(conn, char, time.Hour, start); err != nil {
+	if err := StartAction(conn, char, "crime", time.Hour, start); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	if _, err := ResolveDueAction(conn, char, start.Add(time.Hour), 0.1); err != nil {
@@ -68,10 +68,10 @@ func TestStartCrimeRejectsSecondAction(t *testing.T) {
 	char := newCharacter(t, conn, "Pat", "pat@example.com")
 	start := time.Date(2026, 8, 26, 8, 0, 0, 0, time.UTC)
 
-	if err := StartJob(conn, char, time.Hour, start); err != nil {
+	if err := StartAction(conn, char, "job", time.Hour, start); err != nil {
 		t.Fatalf("start job: %v", err)
 	}
-	if err := StartCrime(conn, char, time.Hour, start); !errors.Is(err, ErrActionRunning) {
+	if err := StartAction(conn, char, "crime", time.Hour, start); !errors.Is(err, ErrActionRunning) {
 		t.Fatalf("expected ErrActionRunning over a running job, got %v", err)
 	}
 }
@@ -81,7 +81,7 @@ func TestStartCrimeRejectsUnknownDuration(t *testing.T) {
 	char := newCharacter(t, conn, "Liv", "liv@example.com")
 	start := time.Date(2026, 8, 26, 8, 0, 0, 0, time.UTC)
 
-	if err := StartCrime(conn, char, 42*time.Minute, start); !errors.Is(err, ErrInvalidShift) {
+	if err := StartAction(conn, char, "crime", 42*time.Minute, start); !errors.Is(err, ErrInvalidShift) {
 		t.Fatalf("expected ErrInvalidShift, got %v", err)
 	}
 }

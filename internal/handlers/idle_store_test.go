@@ -15,7 +15,7 @@ func TestSettleRestRegeneratesWholeHours(t *testing.T) {
 	}
 
 	// 2 h 30 min of rest: +10, the half hour stays banked.
-	if _, err := SettleRest(conn, char, t0.Add(150*time.Minute)); err != nil {
+	if err := SettleRest(conn, char, t0.Add(150*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	var mood int
@@ -31,7 +31,7 @@ func TestSettleRestRegeneratesWholeHours(t *testing.T) {
 	}
 
 	// A second call a minute later adds nothing.
-	if _, err := SettleRest(conn, char, t0.Add(151*time.Minute)); err != nil {
+	if err := SettleRest(conn, char, t0.Add(151*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if err := conn.QueryRow(`SELECT mood FROM characters WHERE id = ?`, char.ID).Scan(&mood); err != nil {
@@ -50,10 +50,10 @@ func TestSettleRestNoRegenWhileBusy(t *testing.T) {
 		t0.Format(time.RFC3339Nano), char.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := StartCollect(conn, char, time.Hour, t0); err != nil {
+	if err := StartAction(conn, char, "collect", time.Hour, t0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := SettleRest(conn, char, t0.Add(10*time.Hour)); err != nil {
+	if err := SettleRest(conn, char, t0.Add(10*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	var mood int
@@ -74,13 +74,15 @@ func TestSettleRestPaysPassiveIncomeOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	// First call only sets the anchor.
-	if s, err := SettleRest(conn, char, t0); err != nil || s != nil {
-		t.Fatalf("anchor call: %v %v", s, err)
+	if err := SettleRest(conn, char, t0); err != nil {
+		t.Fatalf("anchor call: %v", err)
 	}
 	later := t0.Add(3*time.Hour + 20*time.Minute)
-	s, err := SettleRest(conn, char, later)
-	if err != nil || s == nil {
-		t.Fatalf("payout: %v %v", s, err)
+	// The second call, a minute later, must not pay again.
+	for _, at := range []time.Time{later, later.Add(time.Minute)} {
+		if err := SettleRest(conn, char, at); err != nil {
+			t.Fatalf("payout: %v", err)
+		}
 	}
 	var money int
 	if err := conn.QueryRow(`SELECT money_cents FROM characters WHERE id = ?`, char.ID).Scan(&money); err != nil {
@@ -88,9 +90,6 @@ func TestSettleRestPaysPassiveIncomeOnce(t *testing.T) {
 	}
 	if money != 1000+3*50 {
 		t.Fatalf("money = %d, want %d", money, 1000+3*50)
-	}
-	if s, _ := SettleRest(conn, char, later.Add(time.Minute)); s != nil {
-		t.Fatal("paid twice")
 	}
 }
 

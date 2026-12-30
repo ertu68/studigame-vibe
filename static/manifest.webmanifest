@@ -1,0 +1,9 @@
+{
+  "name": "Studigame",
+  "short_name": "Studigame",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#d7dbd4",
+  "theme_color": "#24452f",
+  "icons": [{ "src": "/static/img/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

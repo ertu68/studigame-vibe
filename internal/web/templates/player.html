@@ -1,0 +1,40 @@
+{{define "title"}}{{.Player.Name}}{{end}}
+{{define "content"}}
+<div class="box">
+  <h1>{{.Player.Name}}</h1>
+  <div class="in pair">
+    {{avatar .Player.ID .Player.SubjectName}}
+    <div>
+      <p>{{with .Player.Title}}<span class="mark">{{.}}</span> {{end}}{{.Player.SubjectName}}, {{.Player.Semester}}. Semester</p>
+      <p class="small soft">Aus {{.Player.City}}</p>
+    </div>
+  </div>
+  <table>
+    <tr><td>Highscore</td><td class="num">Platz {{.Rank}}</td></tr>
+    <tr><td>ECTS</td><td class="num">{{ects .Player.ECTSCents}}</td></tr>
+    <tr><td>Wohnt in</td><td class="num">{{.Home}}</td></tr>
+    <tr><td>WG</td><td class="num">{{if .WG}}{{.WG.Name}}{{else}}keine{{end}}</td></tr>
+    <tr><td>Notenvergleiche</td><td class="num">{{.Won}} gewonnen, {{.Lost}} verloren</td></tr>
+    <tr><td>Gespendet</td><td class="num">{{cents .Player.DonatedCents}}</td></tr>
+  </table>
+</div>
+{{if not .Self}}
+<div class="box">
+  <h2>Notenkonkurrenz</h2>
+  <form class="in" method="post" action="/spieler/{{.Player.ID}}/duell">{{template "csrf" .CSRFToken}}
+    <p>Wer die schlechtere Note hat, zahlt {{.DuelStake}} % seines Bargelds, höchstens {{cents .DuelMax}}. Das gilt für beide. Auftreten, Konzentration, Laune und das Fach zählen. Kostet dich {{.DuelMood}} % Laune.</p>
+    {{if .NoDuel}}<p class="soft">{{.NoDuel}}</p>{{else}}<button class="btn">Noten vergleichen</button>{{end}}
+  </form>
+</div>
+<div class="box">
+  <h2>Kontakt</h2>
+  <div class="in">
+    <p><a class="btn plain" href="/post/{{.Player.ID}}">Nachricht schreiben</a></p>
+    <div class="row">
+      <form method="post" action="/spieler/{{.Player.ID}}/blockieren">{{template "csrf" .CSRFToken}}{{if .Blocked}}<button class="linkish" name="blocked" value="0">Post wieder annehmen</button>{{else}}<button class="linkish" name="blocked" value="1">Keine Post mehr annehmen</button>{{end}}</form>
+      <details><summary>Profil melden</summary><form method="post" action="/spieler/{{.Player.ID}}/melden">{{template "csrf" .CSRFToken}}<button class="btn danger">Diesen Namen melden</button></form></details>
+    </div>
+  </div>
+</div>
+{{end}}
+{{end}}

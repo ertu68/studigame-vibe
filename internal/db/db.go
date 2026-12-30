@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"sort"
 	"strings"
 
@@ -18,7 +19,10 @@ var migrationsFS embed.FS
 
 // Open opens the SQLite database and applies pending migrations.
 func Open(path string) (*sql.DB, error) {
-	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)", path)
+	// The admin commands open the live database from a second process, so both
+	// sides wait for the lock, and transactions take it up front: a read lock
+	// cannot be upgraded once the other side has written.
+	dsn := fmt.Sprintf("file:%s?_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)", path)
 	conn, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open db: %w", err)
@@ -34,6 +38,13 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("apply migrations: %w", err)
 	}
 	return conn, nil
+}
+
+// Backup writes a consistent copy of the live database, WAL included. The
+// target must not exist yet.
+func Backup(conn *sql.DB, target string) error {
+	_, err := conn.Exec(`VACUUM INTO ?`, target)
+	return err
 }
 
 // applyMigrations applies all pending migrations in order.
@@ -119,7 +130,7 @@ func applyMigrations(db *sql.DB) (retErr error) {
 			return fmt.Errorf("commit migration %s: %w", filename, err)
 		}
 
-		fmt.Printf("Applied migration: %s\n", filename)
+		slog.Info("Applied migration", "file", filename)
 	}
 
 	return nil
